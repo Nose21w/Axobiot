@@ -160,6 +160,15 @@ details ul{margin:8px 0 0;padding-left:18px;columns:2;column-gap:16px}
 .price small{color:var(--muted);font-size:.8rem}
 .card .btn{width:100%}
 
+/* incense reveal: a stick burns, its smoke fills the stage, then the catalog emerges as it clears */
+.stage{position:relative}
+.fx{position:absolute;left:calc(-1 * var(--gutter-l));right:calc(-1 * var(--gutter-r));top:-40px;height:min(100vh,calc(100% + 40px));pointer-events:none;z-index:6}
+.fx canvas{display:block;width:100%;height:100%}
+.fx .caption{position:absolute;left:0;right:0;bottom:14%;text-align:center;font:italic 500 clamp(1.3rem,3.4vw,2rem) var(--f-accent);color:var(--gold-hi);opacity:0;transition:opacity .6s}
+.fx .caption.on{opacity:1}
+.grid.veiled .card{opacity:0;transform:translateY(34px) scale(.93);filter:blur(12px)}
+.grid .card.unveil{transition:opacity 1s ease,transform 1.1s cubic-bezier(.2,.7,.2,1),filter 1s ease;transition-delay:var(--d,0ms)}
+
 /* videos */
 #videos{background:linear-gradient(180deg,var(--ink-0),var(--ink-1) 40%,var(--ink-0))}
 .vgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
@@ -327,7 +336,7 @@ dialog::backdrop{background:var(--scrim);backdrop-filter:blur(4px)}
         </div>
       </div>
     </div>
-    <div class="grid" id="grid"></div>
+    <div class="stage" id="stage"><div class="grid" id="grid"></div></div>
     <p class="empty" id="empty" hidden>No encontramos ese producto. Pregúntanos por WhatsApp, tenemos más aromas en tienda.</p>
   </div>
 </section>
@@ -774,6 +783,104 @@ $("#cookie-settings").addEventListener("click", reabrir);
 $$("[data-cookie-reset]").forEach(b => b.addEventListener("click", reabrir));
 const prev = store.get(CK);
 if (!prev) $("#cookie").hidden = false; else if (prev.maps) cargarMapa();
+
+// animación del catálogo: incienso encendido -> el humo llena -> se disipa y aparecen los productos
+const incienso = (() => {
+  const stage = $("#stage"), grid = $("#grid");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = false;
+  function play(){
+    if (reduce || playing) return;
+    playing = true;
+    const cards = $$(".card", grid).filter(c => !c.hidden);
+    cards.forEach(c => { c.classList.remove("reveal", "unveil"); c.style.removeProperty("--d"); });
+    grid.classList.add("veiled");
+    const fx = document.createElement("div"); fx.className = "fx";
+    fx.innerHTML = '<canvas></canvas><div class="caption">Enciende tu espacio…</div>';
+    stage.appendChild(fx);
+    const cv = $("canvas", fx), ctx = cv.getContext("2d"), cap = $(".caption", fx);
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const W = fx.clientWidth, H = fx.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = Math.min(1.25, Math.max(.7, W / 900));          // escala para celular / escritorio
+    const cx = W / 2, by = H * .66;                           // base del incienso
+    const tip = { x: cx + 62 * k, y: by - 190 * k };           // punta encendida
+    const parts = [];
+    const T = { appear: 600, rise: 1500, bloom: 2500, clear: 2600, end: 4300 };
+    let t0 = performance.now(), unveiled = false;
+    setTimeout(() => cap.classList.add("on"), 350);
+    function spawn(n, big){
+      for (let i = 0; i < n; i++){
+        const curtain = big && Math.random() < .7;
+        parts.push(curtain ? {
+          x: Math.random() * W, y: H * (.15 + Math.random() * .85),
+          vx: (Math.random() - .5) * 1.2 * k, vy: -(.3 + Math.random() * .9) * k,
+          r: (28 + Math.random() * 46) * k, g: 1.1 * k, a: .075, w: 1.4, life: 0, ph: Math.random() * 6.28
+        } : {
+          x: tip.x + (Math.random() - .5) * 4, y: tip.y,
+          vx: (Math.random() - .5) * (big ? 7 : .3) * k, vy: -(big ? 1.4 + Math.random() * 2.4 : .9 + Math.random() * .5) * k,
+          r: (big ? 12 : 3.5) * k, g: (big ? 1.3 : .2) * k, a: big ? .11 : .16, w: big ? 1 : .5, life: 0, ph: Math.random() * 6.28
+        });
+      }
+    }
+    function drawStick(alpha, t){
+      ctx.save(); ctx.globalAlpha = alpha;
+      // charola de madera
+      ctx.fillStyle = "#3b2a19"; ctx.strokeStyle = "#d6aa5f"; ctx.lineWidth = 1.5 * k;
+      ctx.beginPath(); ctx.ellipse(cx, by + 10 * k, 150 * k, 16 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#d6aa5f";
+      for (let i = -2; i <= 2; i++){ ctx.beginPath(); ctx.arc(cx + i * 44 * k, by + 12 * k, 2.4 * k, 0, 6.28); ctx.fill(); }
+      // varita
+      const g = ctx.createLinearGradient(cx - 40 * k, by, tip.x, tip.y);
+      g.addColorStop(0, "#5a3b22"); g.addColorStop(.72, "#7c2f2f"); g.addColorStop(.97, "#9a8a78"); g.addColorStop(1, "#cfc6b8");
+      ctx.strokeStyle = g; ctx.lineCap = "round"; ctx.lineWidth = 4.5 * k;
+      ctx.beginPath(); ctx.moveTo(cx - 48 * k, by + 4 * k); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+      // brasa
+      const fl = .8 + Math.sin(t / 90) * .12 + Math.random() * .08;
+      const e = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, 26 * k * fl);
+      e.addColorStop(0, "rgba(255,243,200,1)"); e.addColorStop(.18, "rgba(255,160,70,.95)"); e.addColorStop(.5, "rgba(255,110,40,.35)"); e.addColorStop(1, "rgba(255,110,40,0)");
+      ctx.fillStyle = e; ctx.beginPath(); ctx.arc(tip.x, tip.y, 26 * k * fl, 0, 6.28); ctx.fill();
+      ctx.restore();
+    }
+    function frame(now){
+      const t = now - t0;
+      ctx.clearRect(0, 0, W, H);
+      if (t < T.rise) spawn(3, false);
+      else if (t < T.bloom) spawn(9, true);
+      const fade = t < T.clear ? 1 : Math.max(0, 1 - (t - T.clear) / (T.end - T.clear - 200));
+      for (let i = parts.length - 1; i >= 0; i--){
+        const p = parts[i]; p.life++;
+        p.x += p.vx + Math.sin((p.life + p.ph * 30) / 24) * (.3 + p.life * .012) * p.w * k; p.y += p.vy; p.r += p.g * (t > T.clear ? 1.8 : 1);
+        p.vx *= .995;
+        const a = p.a * Math.min(1, p.life / 12) * fade;
+        if (a <= .002 || p.y < -p.r * 2){ parts.splice(i, 1); continue; }
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+        g.addColorStop(0, `rgba(238,230,216,${a})`); g.addColorStop(1, "rgba(238,230,216,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.28); ctx.fill();
+      }
+      const sa = t < T.appear ? t / T.appear : t < T.clear ? 1 : Math.max(0, 1 - (t - T.clear) / 700);
+      if (sa > 0) drawStick(sa, t);
+      if (t > T.clear - 400) cap.classList.remove("on");
+      if (!unveiled && t > T.clear){
+        unveiled = true;
+        cards.forEach((c, i) => { c.style.setProperty("--d", Math.min(i, 14) * 70 + "ms"); c.classList.add("unveil"); });
+        requestAnimationFrame(() => grid.classList.remove("veiled"));
+      }
+      if (t < T.end) requestAnimationFrame(frame);
+      else {
+        fx.remove();
+        setTimeout(() => { cards.forEach(c => { c.classList.remove("unveil"); c.style.removeProperty("--d"); }); playing = false; }, 2200);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  if (!reduce){
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting){ io.disconnect(); play(); } }, { rootMargin: "0px 0px -45% 0px" });
+    io.observe(stage);
+  }
+  return { play };
+})();
+$('.chip[data-cat="incienso"]').addEventListener("click", () => incienso.play());
 
 // humo del incienso (canvas)
 (() => {
