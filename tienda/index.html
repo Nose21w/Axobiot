@@ -2,246 +2,513 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inciensos Jared</title>
-<meta name="description" content="Inciensos, sahumerios y portainciensos de madera. Precios de mayoreo. Pedidos por WhatsApp.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Inciensos Jared en el Centro Histórico de la CDMX: inciensos HEM, Hari Darshan y Darshan, conos, palo santo, copal, portainciensos y quemadores de reflujo. Precios de mayoreo y pedidos por WhatsApp.">
+<meta name="theme-color" content="#0b0907">
 <link rel="icon" href="logo/icono.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* Layout: one dark "altar" band per section; gold foil only on edges, prices and the hero line. */
 :root{
-  --bg:#f7f2ea; --surface:#fffdf9; --ink:#2a2118; --muted:#6e6152; --line:#e6dccd;
-  --gold:#b0832e; --gold-soft:#f1e3c4; --wine:#6b2a3a; --wa:#1fa855;
-  --radius:16px; --shadow:0 10px 30px rgba(60,40,10,.08);
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#16120e; --surface:#211b15; --ink:#f3ebde; --muted:#b5a690; --line:#3a3026;
-    --gold:#d9ad55; --gold-soft:#3a2f1c; --wine:#e08aa0; --shadow:0 10px 30px rgba(0,0,0,.35);
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#16120e; --surface:#211b15; --ink:#f3ebde; --muted:#b5a690; --line:#3a3026;
-  --gold:#d9ad55; --gold-soft:#3a2f1c; --wine:#e08aa0; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme: dark;
+  --ink-0:#0b0907;      /* page */
+  --ink-1:#14100c;      /* surfaces */
+  --ink-2:#1e1812;      /* raised */
+  --line:#3a2e20;       /* hairlines */
+  --gold:#d6aa5f;       /* foil */
+  --gold-hi:#f4dca2;    /* foil highlight */
+  --smoke:#efe8dc;      /* text */
+  --muted:#a99a85;      /* secondary text */
+  --ember:#ff8a3d;      /* glowing tip */
+  --wa:#1f9d55;         /* WhatsApp */
+  --wa-ink:#ffffff;
+  --scrim:rgba(5,4,3,.86);
+  --f-display:"Cinzel", "Trajan Pro", Georgia, serif;
+  --f-accent:"Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --f-body:"Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --r:14px;
+  --gutter-l:max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r:max(16px, env(safe-area-inset-right, 0px));
+  --foil:linear-gradient(100deg,#9c7330 0%,#d6aa5f 28%,#f4dca2 46%,#d6aa5f 62%,#8d6629 100%);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
-img{max-width:100%;display:block}
+html{scroll-behavior:smooth;scroll-padding-top:120px}
+body{margin:0;background:var(--ink-0);color:var(--smoke);font:16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--ink-0)}
+img,video{max-width:100%;display:block}
 a{color:inherit}
-h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;line-height:1.1;margin:0}
-.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+:focus-visible{outline:2px solid var(--gold-hi);outline-offset:3px;border-radius:6px}
+h1,h2,h3{margin:0;font-weight:500;text-wrap:balance}
+h2{font-family:var(--f-display);font-size:clamp(1.7rem,4.2vw,2.6rem);letter-spacing:.04em;line-height:1.15}
+h3{font-family:var(--f-accent);font-size:1.45rem;line-height:1.15;font-weight:600}
+.wrap{max-width:1180px;margin:0 auto;padding-left:var(--gutter-l);padding-right:var(--gutter-r)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eyebrow{font-family:var(--f-display);font-size:.72rem;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
+.foil{background:var(--foil);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:13px 22px;border-radius:999px;font:600 .95rem/1 var(--f-body);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .2s, box-shadow .25s, background .25s, color .25s}
+.btn svg{width:18px;height:18px;flex:none}
+.btn-wa{background:var(--wa);color:var(--wa-ink)}
+.btn-wa:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(31,157,85,.35)}
+.btn-gold{background:var(--foil);background-size:200% 100%;color:#1a1208;border-color:#00000000}
+.btn-gold:hover{background-position:100% 0;transform:translateY(-2px);box-shadow:0 10px 30px rgba(214,170,95,.3)}
+.btn-line{border-color:var(--line);color:var(--smoke);background:transparent}
+.btn-line:hover{border-color:var(--gold);color:var(--gold-hi)}
 
 /* nav */
-nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:12px}
-.brand{font-family:"Cormorant Garamond",serif;font-weight:700;font-size:1.4rem;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand span{color:var(--gold)}
-nav ul{display:flex;gap:20px;list-style:none;margin:0;padding:0;font-size:.95rem}
-nav ul a{text-decoration:none;color:var(--muted)}
-nav ul a:hover{color:var(--ink)}
-@media (max-width:640px){nav ul{display:none}}
-
-.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:0;cursor:pointer;font-size:.95rem}
-.btn-wa{background:var(--wa);color:#fff}
-.btn-wa:hover{filter:brightness(1.07)}
-.btn-ghost{border:1px solid var(--line);background:var(--surface)}
-.btn svg{width:18px;height:18px;flex:none}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:rgba(11,9,7,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:16px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;min-width:0}
+.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--line)}
+.brand span{font-family:var(--f-display);font-size:1.02rem;letter-spacing:.16em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.links{display:flex;gap:4px;margin-left:auto;list-style:none;padding:0;margin-block:0}
+.links a{display:block;padding:8px 12px;border-radius:999px;text-decoration:none;color:var(--muted);font-size:.92rem;transition:color .2s,background .2s}
+.links a:hover{color:var(--gold-hi);background:var(--ink-2)}
+.nav .btn{padding:10px 16px;font-size:.88rem}
+@media (max-width:860px){
+  .nav .wrap{flex-wrap:wrap;gap:6px 12px;padding-block:8px}
+  .nav .btn{margin-left:auto}
+  .links{order:3;width:100%;margin:0;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 85%,transparent)}
+  .links::-webkit-scrollbar{display:none}
+  .links a{white-space:nowrap;padding:6px 12px;font-size:.86rem}
+}
+@media (max-width:520px){
+  .nav .btn{width:42px;height:42px;padding:0;font-size:0;gap:0}
+  .nav .btn svg{width:20px;height:20px}
+  .brand span{font-size:.92rem;letter-spacing:.12em}
+}
 
 /* hero */
-.hero{padding:40px 0 56px;text-align:center}
-.logo{width:min(380px,82vw);height:auto;margin:0 auto 28px;border-radius:24px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.eyebrow{display:inline-block;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:16px}
-.hero h1{font-size:clamp(2.4rem,7vw,4.4rem)}
-.hero p{max-width:560px;margin:18px auto 28px;color:var(--muted)}
-.hero .actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.note{margin-top:22px;font-size:.88rem;color:var(--muted)}
-.note b{color:var(--ink)}
+.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line);background:
+  radial-gradient(60% 70% at 78% 40%, rgba(214,170,95,.12), transparent 70%),
+  radial-gradient(50% 60% at 10% 100%, rgba(255,138,61,.07), transparent 70%), var(--ink-0)}
+#smoke{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.9}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;padding-block:64px 72px}
+.hero-copy{display:flex;flex-direction:column;gap:20px;min-width:0}
+.hero h1{font-family:var(--f-accent);font-style:italic;font-weight:500;font-size:clamp(2.6rem,7.2vw,5.4rem);line-height:.98;letter-spacing:-.01em}
+.hero h1 .foil{animation:sheen 7s ease-in-out infinite}
+.hero h1 small{display:block;font:500 .2em/1.4 var(--f-display);font-style:normal;letter-spacing:.4em;color:var(--muted);margin-top:18px}
+.hero p.lead{max-width:52ch;color:var(--muted);font-size:1.06rem;margin:0}
+.hero .actions{display:flex;flex-wrap:wrap;gap:12px}
+.facts{display:flex;flex-wrap:wrap;gap:10px 22px;padding:0;margin:6px 0 0;list-style:none;font-size:.88rem;color:var(--muted)}
+.facts li{display:flex;align-items:center;gap:8px}
+.facts li::before{content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--gold)}
+.seal{position:relative;justify-self:center;width:min(380px,78vw);aspect-ratio:1;max-width:100%}
+.seal img{position:absolute;inset:9%;width:82%;height:82%;object-fit:cover;border-radius:50%;box-shadow:0 30px 80px rgba(0,0,0,.6), 0 0 0 1px var(--line)}
+.seal svg{position:absolute;inset:0;width:100%;height:100%;animation:spin 60s linear infinite}
+.seal svg text{font:600 10.5px var(--f-display);letter-spacing:4.2px;fill:var(--gold)}
+.seal::after{content:"";position:absolute;left:50%;top:3%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:radial-gradient(circle,#fff3c8 0 25%,var(--ember) 55%,transparent 72%);filter:blur(.5px);animation:glow 2.6s ease-in-out infinite}
+.rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
+.rise.d1{animation-delay:.08s}.rise.d2{animation-delay:.16s}.rise.d3{animation-delay:.24s}.rise.d4{animation-delay:.32s}
+@media (max-width:860px){
+  .hero .wrap{grid-template-columns:1fr;padding-block:36px 48px;gap:28px}
+  .seal{order:-1;width:min(260px,66vw)}
+}
 
-section{padding:56px 0}
-.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
-.head h2{font-size:clamp(2rem,4.5vw,2.8rem)}
-.head p{margin:6px 0 0;color:var(--muted)}
+/* aroma ticker */
+.ticker{border-bottom:1px solid var(--line);background:var(--ink-1);overflow:hidden}
+.ticker div{display:flex;width:max-content;gap:0;animation:tick 46s linear infinite;padding-block:14px}
+.ticker span{font:500 1.2rem var(--f-accent);font-style:italic;color:var(--muted);padding-inline:22px;white-space:nowrap}
+.ticker span::after{content:"✦";font-style:normal;font-size:.7rem;color:var(--gold);margin-left:44px;position:relative;top:-2px}
 
-/* filters */
+/* sections */
+section{padding-block:72px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:18px 28px;margin-bottom:30px}
+.head > div{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:640px}
+.head p{margin:0;color:var(--muted)}
+.rule{height:1px;background:linear-gradient(90deg,transparent,var(--gold) 20%,var(--gold) 80%,transparent);opacity:.35;margin:0}
+
+/* tools */
+.tools{display:flex;flex-direction:column;gap:14px;width:100%}
+.search{position:relative;max-width:420px}
+.search input{width:100%;padding:13px 16px 13px 44px;border-radius:999px;border:1px solid var(--line);background:var(--ink-1);color:var(--smoke);font:inherit}
+.search input::placeholder{color:var(--muted)}
+.search input:focus{outline:none;border-color:var(--gold)}
+.search svg{position:absolute;left:16px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--gold)}
 .filters{display:flex;gap:8px;flex-wrap:wrap}
-.chip{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;font-size:.88rem}
-.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip{padding:8px 15px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font:500 .86rem var(--f-body);transition:all .2s}
+.chip:hover{color:var(--smoke);border-color:var(--gold)}
+.chip[aria-pressed="true"]{background:var(--gold);color:#1a1208;border-color:var(--gold)}
+.empty{padding:40px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r)}
 
-/* catalog */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
-.card button.img{border:0;padding:0;background:#0001;cursor:zoom-in;aspect-ratio:4/5;overflow:hidden;position:relative}
-.count{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.65);color:#fff;font-size:.78rem;font-weight:600;padding:4px 10px;border-radius:999px}
-.price .ask{font-size:1.1rem}
-.card img{width:100%;height:100%;object-fit:cover;transition:transform .4s}
-.card button.img:hover img{transform:scale(1.04)}
-.card .body{padding:18px;display:flex;flex-direction:column;gap:10px;flex:1}
-.tag{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
-.card h3{font-size:1.5rem}
-.card p{margin:0;color:var(--muted);font-size:.92rem}
-.price{display:flex;align-items:baseline;gap:8px;margin-top:auto}
-.price strong{font-size:1.6rem;font-family:"Cormorant Garamond",serif}
-.price small{color:var(--muted)}
-details{font-size:.88rem;color:var(--muted)}
-details summary{cursor:pointer;color:var(--ink)}
-details ul{margin:8px 0 0;padding-left:18px}
-.card .btn{justify-content:center}
-
-/* prices table */
-.table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.table th,.table td{text-align:left;padding:14px 16px;border-bottom:1px solid var(--line)}
-.table th{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:var(--gold-soft)}
-.table td:last-child,.table th:last-child{text-align:right;white-space:nowrap}
-.table tr:last-child td{border-bottom:0}
-.table th.cat{text-align:left}
-
-/* contact */
-.contact{display:grid;grid-template-columns:1fr 1.2fr;gap:24px}
-@media (max-width:820px){.contact{grid-template-columns:1fr}}
-.info{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;display:flex;flex-direction:column;gap:18px}
-.row{display:flex;gap:14px;align-items:flex-start}
-.row .ic{width:40px;height:40px;border-radius:12px;background:var(--gold-soft);color:var(--gold);display:grid;place-items:center;flex:none}
-.row .ic svg{width:20px;height:20px}
-.row small{display:block;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.08em}
-.row a,.row span{font-weight:500;text-decoration:none;word-break:break-word}
-.map{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);min-height:340px;background:var(--surface)}
-.map iframe{width:100%;height:100%;min-height:340px;border:0;display:block}
-
-footer{padding:32px 0 96px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem;text-align:center}
-
-/* floating WA */
-.fab{position:fixed;right:16px;bottom:16px;z-index:30;width:58px;height:58px;border-radius:50%;background:var(--wa);color:#fff;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.fab svg{width:30px;height:30px}
+/* catalog cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px}
+.card{position:relative;display:flex;flex-direction:column;background:var(--ink-1);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;transition:transform .35s cubic-bezier(.2,.7,.2,1),border-color .35s,box-shadow .35s}
+.card:hover{transform:translateY(-6px);border-color:rgba(214,170,95,.55);box-shadow:0 24px 50px rgba(0,0,0,.5),0 0 0 1px rgba(214,170,95,.15)}
+.card .img{position:relative;display:block;width:100%;border:0;padding:0;cursor:zoom-in;aspect-ratio:4/5;overflow:hidden;background:#f6f2ea}
+.card .img img{width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+.card:hover .img img{transform:scale(1.06)}
+.card .img::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,240,200,.28) 48%,transparent 62%);transform:translateX(-120%);transition:transform .9s}
+.card:hover .img::after{transform:translateX(120%)}
+.count{position:absolute;right:10px;bottom:10px;z-index:1;background:rgba(11,9,7,.78);color:var(--gold-hi);font-size:.75rem;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line)}
+.card .body{display:flex;flex-direction:column;gap:10px;padding:18px 18px 20px;flex:1}
+.tag{font:600 .68rem var(--f-display);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.card p{margin:0;color:var(--muted);font-size:.9rem}
+.card .extra{font-size:.82rem;color:var(--smoke);opacity:.8}
+details{font-size:.86rem;color:var(--muted)}
+details summary{cursor:pointer;color:var(--gold-hi)}
+details ul{margin:8px 0 0;padding-left:18px;columns:2;column-gap:16px}
+.price{display:flex;align-items:baseline;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
+.price strong{font:600 1.75rem var(--f-accent);font-variant-numeric:tabular-nums}
+.price strong.ask{font-size:1.15rem;color:var(--gold-hi)}
+.price small{color:var(--muted);font-size:.8rem}
+.card .btn{width:100%}
 
 /* videos */
-.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}
-.vcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
-.vcard video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;display:block}
-.vcard .body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
-.vcard h3{font-size:1.35rem}
-.vcard .btn{justify-content:center;margin-top:auto}
+#videos{background:linear-gradient(180deg,var(--ink-0),var(--ink-1) 40%,var(--ink-0))}
+.vgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+@media (max-width:1100px){.vgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.vgrid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(-1 * var(--gutter-l)) calc(-1 * var(--gutter-r));padding-inline:var(--gutter-l) var(--gutter-r);padding-bottom:8px}
+  .vcard{flex:0 0 72%;scroll-snap-align:start}}
+.vcard{display:flex;flex-direction:column;background:var(--ink-1);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;transition:border-color .3s,transform .3s}
+.vcard:hover{border-color:rgba(214,170,95,.55);transform:translateY(-4px)}
+.vcard video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#000}
+.vcard .body{display:flex;flex-direction:column;gap:10px;padding:14px 14px 16px;flex:1}
+.vcard h3{font-size:1.2rem}
 
-/* lightbox */
-dialog{border:0;padding:0;background:transparent;max-width:min(92vw,900px)}
-dialog::backdrop{background:rgba(10,8,5,.85)}
-dialog img{max-height:86vh;width:auto;margin:auto;border-radius:12px}
-dialog button{position:absolute;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#000;font-size:24px;cursor:pointer;line-height:1}
-dialog .x{top:8px;right:8px}
-dialog .prev,dialog .next{top:50%;transform:translateY(-50%)}
-dialog .prev{left:8px} dialog .next{right:8px}
-dialog .pos{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:.85rem;padding:4px 12px;border-radius:999px}
+/* price list */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--ink-1)}
+.table{width:100%;border-collapse:collapse;min-width:420px}
+.table th,.table td{text-align:left;padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+.table thead th{font:600 .7rem var(--f-display);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.table th.cat{font:600 1.1rem var(--f-accent);font-style:italic;color:var(--gold-hi);background:var(--ink-2);letter-spacing:0;text-transform:none}
+.table td:last-child,.table thead th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--gold-hi)}
+.table td small{color:var(--muted)}
+.table tr:last-child td{border-bottom:0}
+.fine{font-size:.82rem;color:var(--muted);margin:14px 0 0}
+
+/* contact */
+.contact{display:grid;grid-template-columns:1fr 1.25fr;gap:22px}
+@media (max-width:860px){.contact{grid-template-columns:1fr}}
+.info{display:flex;flex-direction:column;gap:18px;padding:26px;background:var(--ink-1);border:1px solid var(--line);border-radius:var(--r)}
+.row{display:flex;gap:14px;align-items:flex-start;min-width:0}
+.row .ic{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;border:1px solid var(--line);color:var(--gold)}
+.row .ic svg{width:19px;height:19px}
+.row small{display:block;font:600 .66rem var(--f-display);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.row a,.row span{font-weight:500;text-decoration:none;word-break:break-word}
+.info .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.map{position:relative;min-height:360px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:
+  repeating-linear-gradient(45deg,rgba(214,170,95,.05) 0 2px,transparent 2px 18px),var(--ink-1);display:grid;place-items:center}
+.map iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.map .gate{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;text-align:center;max-width:380px}
+.map .gate p{margin:0;color:var(--muted);font-size:.9rem}
+
+/* footer */
+footer{border-top:1px solid var(--line);background:var(--ink-1);padding-block:44px calc(110px + env(safe-area-inset-bottom,0px));font-size:.88rem;color:var(--muted)}
+footer .cols{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:28px}
+@media (max-width:760px){footer .cols{grid-template-columns:1fr}}
+footer h4{margin:0 0 10px;font:600 .7rem var(--f-display);letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}
+footer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+footer a,footer button.linklike{color:var(--smoke);text-decoration:none}
+footer a:hover,footer button.linklike:hover{color:var(--gold-hi);text-decoration:underline}
+button.linklike{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-align:left}
+footer p{margin:0 0 10px;max-width:62ch}
+.legal-line{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);font-size:.8rem}
+
+/* floating WhatsApp */
+.fab{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:35;display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--wa);color:var(--wa-ink);box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.fab::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--wa);animation:ping 2.4s cubic-bezier(0,0,.2,1) infinite}
+.fab svg{width:30px;height:30px}
+
+/* cookie banner */
+.cookie{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:0 var(--gutter-r) calc(16px + env(safe-area-inset-bottom,0px)) var(--gutter-l);pointer-events:none}
+.cookie .box{pointer-events:auto;max-width:880px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;padding:18px 20px;background:var(--ink-2);border:1px solid rgba(214,170,95,.45);border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.6);animation:rise .5s both}
+.cookie p{margin:0;flex:1 1 320px;font-size:.88rem;color:var(--smoke)}
+.cookie p a{color:var(--gold-hi)}
+.cookie .btns{display:flex;flex-wrap:wrap;gap:8px}
+.cookie .btn{padding:10px 16px;font-size:.86rem}
+
+/* dialogs */
+dialog{border:0;padding:0;background:transparent;color:var(--smoke)}
+dialog::backdrop{background:var(--scrim);backdrop-filter:blur(4px)}
+#lb{max-width:min(94vw,960px)}
+#lb img{max-height:86vh;width:auto;margin:auto;border-radius:10px;background:#f6f2ea}
+.dbtn{position:absolute;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(20,16,12,.9);color:var(--gold-hi);font-size:24px;cursor:pointer;line-height:1}
+#lb .x{top:10px;right:10px}
+#lb .prev,#lb .next{top:50%;transform:translateY(-50%)}
+#lb .prev{left:10px}#lb .next{right:10px}
+#lb .pos{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(11,9,7,.8);color:var(--gold-hi);font-size:.82rem;padding:4px 12px;border-radius:999px}
+.legal{width:min(760px,94vw);max-height:88vh}
+.legal .sheet{position:relative;max-height:88vh;overflow:auto;background:var(--ink-1);border:1px solid var(--line);border-radius:var(--r);padding:32px clamp(18px,4vw,40px) 36px}
+.legal .x{position:sticky;top:0;float:right;margin:-12px -12px 0 0}
+.legal h2{font-size:1.6rem;margin-bottom:6px}
+.legal h3{font-family:var(--f-display);font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin:26px 0 8px}
+.legal p,.legal li{color:var(--muted);font-size:.93rem;max-width:68ch}
+.legal ul{padding-left:20px}
+.legal strong{color:var(--smoke);font-weight:600}
+.legal .meta{font-size:.8rem;color:var(--muted)}
+
+/* scroll reveal: elements rest fully visible; supporting browsers animate them in */
+@supports (animation-timeline: view()){
+  @media (prefers-reduced-motion: no-preference){
+    .reveal{animation:reveal linear both;animation-timeline:view();animation-range:entry 0% entry 40%}
+  }
+}
+@keyframes reveal{from{opacity:.15;transform:translateY(28px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes sheen{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.35)}}
+@keyframes tick{to{transform:translateX(-50%)}}
+@keyframes ping{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
 
-<nav>
+<nav class="nav" aria-label="Principal">
   <div class="wrap">
-    <a class="brand" href="#inicio" data-f="nombre">Inciensos Jared</a>
-    <ul>
+    <a class="brand" href="#inicio"><img src="logo/icono.png" alt="" width="38" height="38"><span data-f="nombre">Inciensos Jared</span></a>
+    <ul class="links">
       <li><a href="#catalogo">Catálogo</a></li>
-      <li><a href="#videos">Videos</a></li>
+      <li><a href="#videos">Quemadores</a></li>
       <li><a href="#precios">Precios</a></li>
       <li><a href="#ubicacion">Ubicación</a></li>
     </ul>
-    <a class="btn btn-wa" data-wa="Hola, quiero información de sus productos" href="#">
-      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg>WhatsApp
+    <a class="btn btn-wa" data-wa="Hola, quiero información de sus productos" href="#" aria-label="WhatsApp">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg>WhatsApp
     </a>
   </div>
 </nav>
 
 <header class="hero" id="inicio">
+  <canvas id="smoke" aria-hidden="true"></canvas>
   <div class="wrap">
-    <img class="logo" src="logo/logo.jpg" alt="Inciensos Jared · Aromas que equilibran tu espacio" width="900" height="900">
-    <h1 class="sr" data-f="nombre">Inciensos Jared</h1>
-    <span class="eyebrow">Inciensos · Sahumerios · Portainciensos</span>
-    <p>Inciensos de cristales, sahumerios artesanales de salvia y palo santo, y portainciensos de madera tallada. Venta al mayoreo y menudeo.</p>
-    <div class="actions">
-      <a class="btn btn-wa" data-wa="Hola, quiero hacer un pedido" href="#">
-        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg>Pedir por WhatsApp
-      </a>
-      <a class="btn btn-ghost" href="#catalogo">Ver catálogo</a>
+    <div class="hero-copy">
+      <span class="eyebrow rise">Centro Histórico · CDMX</span>
+      <h1 class="rise d1"><span class="foil">Aromas que equilibran tu espacio</span><small>INCIENSOS JARED</small></h1>
+      <p class="lead rise d2">Inciensos HEM, Hari Darshan y Darshan, conos, palo santo, copal, lociones y portainciensos de madera tallada. Surtimos tiendas al mayoreo y atendemos al menudeo.</p>
+      <div class="actions rise d3">
+        <a class="btn btn-wa" data-wa="Hola, quiero hacer un pedido" href="#">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg>Pedir por WhatsApp</a>
+        <a class="btn btn-gold" href="#catalogo">Ver catálogo</a>
+      </div>
+      <ul class="facts rise d4">
+        <li>Más de 200 aromas</li>
+        <li>Cajas de 6 tubos × 20 varas</li>
+        <li>Cartón de 50 cajas</li>
+      </ul>
     </div>
-    <p class="note">Precios de <b>mayoreo</b> por pieza, salvo los marcados <b>por caja</b>.</p>
+    <div class="seal rise d2" aria-hidden="true">
+      <svg viewBox="0 0 200 200"><defs><path id="ring" d="M100,100 m-88,0 a88,88 0 1,1 176,0 a88,88 0 1,1 -176,0"/></defs>
+        <circle cx="100" cy="100" r="96" fill="none" stroke="#3a2e20"/>
+        <text><textPath href="#ring">COPAL · PALO SANTO · SÁNDALO · MIRRA · SALVIA · CANELA · LAVANDA · </textPath></text></svg>
+      <img src="logo/logo.jpg" alt="" width="900" height="900">
+    </div>
   </div>
 </header>
 
+<div class="ticker" aria-hidden="true"><div id="ticker"></div></div>
+
 <section id="catalogo">
   <div class="wrap">
-    <div class="head">
-      <div><h2>Catálogo virtual</h2><p>Toca una foto para verla en grande.</p></div>
-      <div class="filters" role="group" aria-label="Filtrar catálogo">
-        <button class="chip" aria-pressed="true" data-cat="todo">Todo</button>
-        <button class="chip" aria-pressed="false" data-cat="incienso">Inciensos</button>
-        <button class="chip" aria-pressed="false" data-cat="conos">Conos</button>
-        <button class="chip" aria-pressed="false" data-cat="sahumerio">Palo santo y copal</button>
-        <button class="chip" aria-pressed="false" data-cat="porta">Portainciensos</button>
-        <button class="chip" aria-pressed="false" data-cat="lociones">Lociones y aceites</button>
+    <div class="head reveal">
+      <div><span class="eyebrow">Catálogo virtual</span><h2>Todo el mostrador, en tu celular</h2>
+        <p>Toca una foto para ver la galería. Precios de mayoreo por pieza, salvo los marcados por caja.</p></div>
+      <div class="tools">
+        <label class="search" for="q"><span class="sr">Buscar producto o aroma</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Busca un aroma: copal, canela, Santa Muerte…" autocomplete="off"></label>
+        <div class="filters" role="group" aria-label="Filtrar catálogo">
+          <button class="chip" aria-pressed="true" data-cat="todo">Todo</button>
+          <button class="chip" aria-pressed="false" data-cat="incienso">Inciensos</button>
+          <button class="chip" aria-pressed="false" data-cat="conos">Conos</button>
+          <button class="chip" aria-pressed="false" data-cat="sahumerio">Palo santo y copal</button>
+          <button class="chip" aria-pressed="false" data-cat="porta">Portainciensos</button>
+          <button class="chip" aria-pressed="false" data-cat="lociones">Lociones y aceites</button>
+        </div>
       </div>
     </div>
     <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" hidden>No encontramos ese producto. Pregúntanos por WhatsApp, tenemos más aromas en tienda.</p>
   </div>
 </section>
 
 <section id="videos">
   <div class="wrap">
-    <div class="head"><div><h2>Quemadores de reflujo</h2><p>Figuras de resina con efecto de cascada de humo. Míralos funcionando.</p></div></div>
+    <div class="head reveal"><div><span class="eyebrow">Quemadores de reflujo</span><h2>El humo que cae como cascada</h2>
+      <p>Figuras de resina para conos de reflujo. Dale play para verlas encendidas.</p></div></div>
     <div class="vgrid" id="vgrid"></div>
   </div>
 </section>
 
 <section id="precios">
   <div class="wrap">
-    <div class="head"><div><h2>Lista de precios</h2><p>Precios en pesos mexicanos. "Mayoreo" es precio por pieza al mayoreo; "caja" es precio por caja.</p></div></div>
-    <table class="table">
-      <thead><tr><th>Producto</th><th>Precio May.</th></tr></thead>
-      <tbody id="tabla"></tbody>
-    </table>
+    <div class="head reveal"><div><span class="eyebrow">Lista de precios</span><h2>Precios de mayoreo</h2>
+      <p>En pesos mexicanos. «Mayoreo» es precio por pieza; «caja» es precio por caja.</p></div></div>
+    <div class="tablewrap reveal">
+      <table class="table">
+        <thead><tr><th scope="col">Producto</th><th scope="col">Precio</th></tr></thead>
+        <tbody id="tabla"></tbody>
+      </table>
+    </div>
+    <p class="fine" id="nota-precios"></p>
   </div>
 </section>
 
 <section id="ubicacion">
   <div class="wrap">
-    <div class="head"><div><h2>Visítanos</h2><p>Ubicación y contacto.</p></div></div>
+    <div class="head reveal"><div><span class="eyebrow">Visítanos</span><h2>En el corazón del Centro</h2></div></div>
     <div class="contact">
-      <div class="info">
-        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+      <div class="info reveal">
+        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
           <div><small>Dirección</small><span data-f="direccion"></span></div></div>
-        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
+        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
           <div><small>Teléfono</small><a id="tel" href="#"></a></div></div>
-        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg></div>
+        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg></div>
           <div><small>WhatsApp</small><a data-wa="Hola, quiero información" id="wa-num" href="#"></a></div></div>
-        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <div class="row"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
           <div><small>Horario</small><span data-f="horario"></span></div></div>
-        <a class="btn btn-ghost" id="maps-btn" target="_blank" rel="noopener" href="#">Abrir en Google Maps</a>
+        <div class="btns">
+          <a class="btn btn-gold" id="maps-btn" target="_blank" rel="noopener" href="#">Abrir en Google Maps</a>
+          <a class="btn btn-wa" data-wa="Hola, ¿me pueden dar indicaciones para llegar a la tienda?" href="#">Cómo llegar</a>
+        </div>
       </div>
-      <div class="map"><iframe id="mapa" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa de ubicación"></iframe></div>
+      <div class="map reveal" id="map">
+        <div class="gate" id="map-gate">
+          <p>El mapa lo muestra Google Maps, que usa cookies propias. Se carga solo si lo autorizas.</p>
+          <button class="btn btn-line" id="map-load" type="button">Mostrar mapa</button>
+        </div>
+      </div>
     </div>
   </div>
 </section>
 
-<footer><div class="wrap">© <span id="year"></span> <span data-f="nombre"></span> · Precios sujetos a cambio sin previo aviso.</div></footer>
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4 data-f="nombre">Inciensos Jared</h4>
+        <p>Venta de inciensos, conos, sahumerios, lociones y portainciensos al mayoreo y menudeo en el Centro Histórico de la Ciudad de México.</p>
+        <p><strong>Aviso de privacidad simplificado:</strong> <span data-f="responsable"></span> usa los datos que nos compartes por WhatsApp (nombre, teléfono y, si hay envío, domicilio) solo para atender tu pedido, cobrarlo y enviarlo. Consulta el <a href="#aviso-de-privacidad">aviso de privacidad integral</a>.</p>
+      </div>
+      <div>
+        <h4>Legal</h4>
+        <ul>
+          <li><a href="#aviso-de-privacidad">Aviso de privacidad</a></li>
+          <li><a href="#cookies">Política de cookies</a></li>
+          <li><a href="#terminos">Términos y condiciones de venta</a></li>
+          <li><button class="linklike" type="button" id="cookie-settings">Configurar cookies</button></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contacto</h4>
+        <ul>
+          <li><a data-wa="Hola, quiero información" href="#">WhatsApp <span id="wa-foot"></span></a></li>
+          <li><a id="maps-foot" target="_blank" rel="noopener" href="#">Cómo llegar</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="legal-line">© <span id="year"></span> <span data-f="nombre"></span>. Las marcas HEM, Hari Darshan, Darshan, Murray &amp; Lanman y demás pertenecen a sus respectivos titulares; somos un comercio independiente que las revende. Imágenes de carácter ilustrativo. Precios sujetos a cambio y a existencia.</p>
+  </div>
+</footer>
 
 <a class="fab" data-wa="Hola, quiero hacer un pedido" href="#" aria-label="Escribir por WhatsApp">
-  <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg>
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg>
 </a>
 
-<dialog id="lb"><img alt=""><button class="x" aria-label="Cerrar">×</button><button class="prev" aria-label="Foto anterior">‹</button><button class="next" aria-label="Foto siguiente">›</button><span class="pos"></span></dialog>
+<div class="cookie" id="cookie" role="region" aria-label="Aviso de cookies" hidden>
+  <div class="box">
+    <p>Este sitio no usa cookies de publicidad ni de rastreo. Solo guarda tu elección en tu navegador. El mapa de Google Maps y las fuentes de Google se cargan desde servidores de Google. Lee la <a href="#cookies">política de cookies</a> y el <a href="#aviso-de-privacidad">aviso de privacidad</a>.</p>
+    <div class="btns">
+      <button class="btn btn-line" type="button" id="ck-min">Solo necesarias</button>
+      <button class="btn btn-gold" type="button" id="ck-all">Aceptar todo</button>
+    </div>
+  </div>
+</div>
 
-<svg width="0" height="0" style="position:absolute"><symbol id="i-wa" viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-1 1.2-.4.2-.6.1a8.2 8.2 0 0 1-4.1-3.6c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5 5.9 5.9 0 0 0 1.2 3.1 13.5 13.5 0 0 0 5.2 4.6c1.9.8 2.7.9 3.6.7a3.1 3.1 0 0 0 2-1.4 2.5 2.5 0 0 0 .2-1.4c-.1-.2-.3-.3-.6-.4zM12 21.8a9.8 9.8 0 0 1-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A9.8 9.8 0 1 1 12 21.8zm8.4-18.2A11.8 11.8 0 0 0 1.8 17.8L.1 24l6.3-1.7a11.8 11.8 0 0 0 5.6 1.4A11.8 11.8 0 0 0 20.4 3.6z"/></symbol></svg>
+<dialog id="lb" aria-label="Galería de fotos"><img alt=""><button class="dbtn x" aria-label="Cerrar">×</button><button class="dbtn prev" aria-label="Foto anterior">‹</button><button class="dbtn next" aria-label="Foto siguiente">›</button><span class="pos"></span></dialog>
+
+<!-- ================= AVISOS LEGALES ================= -->
+<dialog class="legal" id="aviso-de-privacidad" aria-labelledby="t-priv"><div class="sheet">
+  <button class="dbtn x" aria-label="Cerrar">×</button>
+  <h2 id="t-priv">Aviso de privacidad integral</h2>
+  <p class="meta">Última actualización: <span class="f-fecha"></span></p>
+  <h3>1. Responsable</h3>
+  <p><strong data-f="responsable"></strong>, con nombre comercial <strong data-f="nombre"></strong> y domicilio en <span data-f="direccion"></span>, es responsable del uso y protección de tus datos personales, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
+  <h3>2. Datos que recabamos</h3>
+  <p>Solo los que tú nos das al pedir por WhatsApp, por teléfono o en tienda:</p>
+  <ul><li>Nombre y número de teléfono o WhatsApp.</li><li>Domicilio de entrega, si pides envío.</li><li>Datos para facturar (RFC, razón social, régimen y código postal), si pides factura.</li><li>Comprobantes de pago que nos envías.</li></ul>
+  <p>No recabamos datos personales sensibles. Este sitio web no tiene formularios ni cuentas de usuario.</p>
+  <h3>3. Para qué usamos tus datos</h3>
+  <p><strong>Finalidades necesarias</strong> para la relación comercial:</p>
+  <ul><li>Atender tus preguntas y cotizaciones.</li><li>Levantar, confirmar, cobrar y entregar tus pedidos.</li><li>Emitir facturas y cumplir obligaciones fiscales.</li><li>Atender cambios, aclaraciones y garantías.</li></ul>
+  <p><strong>Finalidad adicional</strong>, que no es necesaria para venderte: enviarte por WhatsApp novedades, ofertas y temporadas. Si no quieres recibirlas, escríbenos «No quiero promociones» en cualquier momento, sin que eso afecte tus pedidos.</p>
+  <h3>4. Con quién compartimos tus datos</h3>
+  <p>Solo con quienes los necesitan para cumplir tu pedido: la paquetería o mensajería que lo entrega y el banco o plataforma de pago que procesa tu pago. También con autoridades cuando la ley lo exige. Estas transferencias no requieren tu consentimiento conforme a la ley, porque son necesarias para cumplir la compraventa que tú solicitas. No vendemos ni rentamos tus datos.</p>
+  <h3>5. Tus derechos ARCO</h3>
+  <p>Tienes derecho a <strong>Acceder</strong> a tus datos, <strong>Rectificarlos</strong>, <strong>Cancelarlos</strong> u <strong>Oponerte</strong> a su uso, y a revocar tu consentimiento. Para hacerlo, envía tu solicitud por WhatsApp al <span class="f-wa"></span><span class="f-correo-wrap"> o por correo a <span class="f-correo"></span></span>, o entrégala en tienda, con:</p>
+  <ul><li>Tu nombre y un medio para responderte.</li><li>Una identificación oficial (o la de tu representante y el documento que lo acredite).</li><li>Qué derecho quieres ejercer y sobre qué datos.</li></ul>
+  <p>Te responderemos en un máximo de 20 días hábiles y, si procede, lo aplicaremos dentro de los 15 días hábiles siguientes. El trámite es gratuito.</p>
+  <h3>6. Cuánto tiempo los guardamos</h3>
+  <p>Mientras dure la relación comercial y el tiempo que exigen las leyes fiscales y mercantiles. Después los bloqueamos y eliminamos.</p>
+  <h3>7. Cookies y tecnologías similares</h3>
+  <p>Consulta la <a href="#cookies">política de cookies</a>.</p>
+  <h3>8. Cambios a este aviso</h3>
+  <p>Publicaremos cualquier cambio en esta misma página, con su fecha de actualización.</p>
+  <h3>9. Autoridad</h3>
+  <p>Si consideras que tu derecho a la protección de datos fue vulnerado, puedes acudir a la autoridad garante en materia de protección de datos personales en posesión de particulares.</p>
+</div></dialog>
+
+<dialog class="legal" id="cookies" aria-labelledby="t-ck"><div class="sheet">
+  <button class="dbtn x" aria-label="Cerrar">×</button>
+  <h2 id="t-ck">Política de cookies</h2>
+  <p class="meta">Última actualización: <span class="f-fecha"></span></p>
+  <h3>Lo que usa este sitio</h3>
+  <ul>
+    <li><strong>Almacenamiento local del navegador (necesario):</strong> guarda solo tu elección sobre cookies para no volver a preguntarte. No te identifica y no sale de tu dispositivo.</li>
+    <li><strong>Google Fonts (necesario para mostrar el diseño):</strong> las tipografías se descargan desde servidores de Google, que reciben tu dirección IP como en cualquier descarga. No instalan cookies.</li>
+    <li><strong>Google Maps (opcional):</strong> el mapa de la sección «Visítanos» se carga desde Google y Google puede instalar sus propias cookies. Solo se carga si eliges «Aceptar todo» o tocas «Mostrar mapa».</li>
+    <li><strong>WhatsApp:</strong> los botones abren WhatsApp. Lo que escribas ahí se rige también por el aviso de privacidad de WhatsApp.</li>
+  </ul>
+  <p>No usamos cookies de publicidad, de analítica ni de rastreo.</p>
+  <h3>Cómo cambiar tu elección</h3>
+  <p>Usa «Configurar cookies» al pie de la página, o borra los datos de este sitio en tu navegador.</p>
+  <p><button class="btn btn-line" type="button" data-cookie-reset>Configurar cookies ahora</button></p>
+</div></dialog>
+
+<dialog class="legal" id="terminos" aria-labelledby="t-tc"><div class="sheet">
+  <button class="dbtn x" aria-label="Cerrar">×</button>
+  <h2 id="t-tc">Términos y condiciones de venta</h2>
+  <p class="meta">Última actualización: <span class="f-fecha"></span></p>
+  <h3>Precios</h3>
+  <p>Los precios están en pesos mexicanos. <span class="f-iva"></span> Los precios marcados «mayoreo» son por pieza; los marcados «caja» son por caja. Pueden cambiar sin previo aviso; el precio que vale es el que te confirmamos por WhatsApp al levantar tu pedido.</p>
+  <h3>Pedidos y existencias</h3>
+  <p>Este sitio es un catálogo informativo. Los pedidos se hacen por WhatsApp o en tienda y quedan confirmados cuando te enviamos el resumen con productos, cantidades y total. Todos los productos están sujetos a existencia.</p>
+  <h3>Pagos y envíos</h3>
+  <p>Las formas de pago y el costo y tiempo de envío se acuerdan por WhatsApp antes de cobrar. Los envíos se hacen una vez confirmado el pago.</p>
+  <h3>Cambios y garantía</h3>
+  <p>Si un producto llega dañado o con defecto de fábrica, avísanos por WhatsApp con fotos y tu comprobante de compra para darte una solución. Esto no limita los derechos que te da la Ley Federal de Protección al Consumidor; también puedes acudir a la Procuraduría Federal del Consumidor (PROFECO).</p>
+  <h3>Imágenes, nombres y marcas</h3>
+  <p>Las fotografías son ilustrativas; el empaque puede variar según el lote del fabricante. Los nombres de los aromas (por ejemplo «abre caminos», «llama dinero» o «contra envidia») son nombres comerciales que pone el fabricante y no garantizan ningún resultado. Las marcas mencionadas pertenecen a sus respectivos titulares.</p>
+  <h3>Uso seguro</h3>
+  <ul><li>No dejes incienso, conos ni quemadores encendidos sin vigilancia.</li><li>Úsalos en un lugar ventilado, sobre una base resistente al calor y lejos de cortinas y materiales inflamables.</li><li>Mantenlos fuera del alcance de niños y mascotas.</li><li>Si tienes asma u otra afección respiratoria, consulta a tu médico antes de usarlos.</li><li>Las lociones y aceites son de uso externo; evita el contacto con los ojos.</li></ul>
+</div></dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-wa" viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-1 1.2-.4.2-.6.1a8.2 8.2 0 0 1-4.1-3.6c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5 5.9 5.9 0 0 0 1.2 3.1 13.5 13.5 0 0 0 5.2 4.6c1.9.8 2.7.9 3.6.7a3.1 3.1 0 0 0 2-1.4 2.5 2.5 0 0 0 .2-1.4c-.1-.2-.3-.3-.6-.4zM12 21.8a9.8 9.8 0 0 1-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A9.8 9.8 0 1 1 12 21.8zm8.4-18.2A11.8 11.8 0 0 0 1.8 17.8L.1 24l6.3-1.7a11.8 11.8 0 0 0 5.6 1.4A11.8 11.8 0 0 0 20.4 3.6z"/></symbol></svg>
 
 <script>
 /* ============ EDITA AQUÍ LOS DATOS DEL NEGOCIO ============ */
 const NEGOCIO = {
-  nombre:    "Inciensos Jared",                  // nombre del local
-  direccion: "República de Colombia 32, Centro Histórico de la Cdad. de México, Centro, Cuauhtémoc, 06000 Ciudad de México, CDMX",
-  telefono:  "5634016103",                       // 10 dígitos
-  whatsapp:  "525634016103",                     // 52 + 10 dígitos, sin espacios
-  horario:   "Consulta nuestro horario por WhatsApp",
-  mapsUrl:   "https://maps.app.goo.gl/3TMLhadPAL1Qrrxz6",
-  mapaBusqueda: ""  // opcional: texto o "lat,lng" para el mapa embebido; vacío = usa la dirección
+  nombre:      "Inciensos Jared",                // nombre comercial
+  responsable: "Inciensos Jared",                // CAMBIAR: nombre completo de la persona dueña del negocio (o razón social)
+  direccion:   "República de Colombia 32, Centro Histórico de la Cdad. de México, Centro, Cuauhtémoc, 06000 Ciudad de México, CDMX",
+  telefono:    "5634016103",                     // 10 dígitos
+  whatsapp:    "525634016103",                   // 52 + 10 dígitos, sin espacios
+  correo:      "",                               // opcional: correo para solicitudes de privacidad
+  horario:     "Consulta nuestro horario por WhatsApp",
+  mapsUrl:     "https://maps.app.goo.gl/3TMLhadPAL1Qrrxz6",
+  mapaBusqueda: "",                              // opcional: texto o "lat,lng" para el mapa; vacío = usa la dirección
+  notaIVA:     "",                               // CONFIRMAR: p. ej. "Los precios incluyen IVA." (la ley pide mostrar el precio total)
+  fechaLegal:  "29 de noviembre de 2026"         // fecha de la última actualización de los avisos legales
 };
 /* ========================================================= */
 
@@ -340,46 +607,6 @@ const PRODUCTOS = [
   { cat:"lociones", tag:"HEM", nombre:"Aceite aromático HEM", fotos:P(25), precio:20, unidad:"mayoreo", extra:"Precio por caja de 12 piezas: $200.",
     desc:"Aceites aromáticos HEM en muchos aromas." }
 ];
-
-const $ = (s, r=document) => r.querySelector(s);
-const waLink = msg => `https://wa.me/${NEGOCIO.whatsapp}?text=${encodeURIComponent(msg)}`;
-const fmtTel = t => t.replace(/(\d{2})(\d{4})(\d{4})$/, "$1 $2 $3");
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const precioTxt = p => p.precio == null ? "Pregunta el precio" : `${p.desde ? "desde " : ""}$${p.precio}${p.unidad === "caja" ? " caja" : p.unidad === "mayoreo" ? " mayoreo" : ""}`;
-
-// datos del negocio
-document.title = NEGOCIO.nombre;
-document.querySelectorAll("[data-f]").forEach(el => el.textContent = NEGOCIO[el.dataset.f]);
-$("#tel").textContent = fmtTel(NEGOCIO.telefono);
-$("#tel").href = "tel:+52" + NEGOCIO.telefono;
-$("#wa-num").textContent = "+" + NEGOCIO.whatsapp.replace(/^52(\d{2})(\d{4})(\d{4})$/, "52 $1 $2 $3");
-$("#maps-btn").href = NEGOCIO.mapsUrl;
-$("#mapa").src = "https://www.google.com/maps?output=embed&q=" + encodeURIComponent(NEGOCIO.mapaBusqueda || NEGOCIO.direccion);
-$("#year").textContent = new Date().getFullYear();
-
-// catálogo
-$("#grid").innerHTML = PRODUCTOS.map((p, i) => `
-  <article class="card" data-cat="${p.cat}">
-    <button class="img" data-i="${i}" aria-label="Ver fotos de ${esc(p.nombre)}"><img src="${p.fotos[0]}" alt="${esc(p.nombre)}" loading="lazy">${p.fotos.length > 1 ? `<span class="count">${p.fotos.length} fotos</span>` : ""}</button>
-    <div class="body">
-      <span class="tag">${esc(p.tag)}</span>
-      <h3>${esc(p.nombre)}</h3>
-      <p>${esc(p.desc)}</p>
-      ${p.variantes ? `<details><summary>${p.variantes.length} aromas disponibles</summary><ul>${p.variantes.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></details>` : ""}
-      <div class="price">${p.precio == null ? `<strong class="ask">Pregunta el precio</strong>` :
-        `<strong>${p.desde ? "desde " : ""}$${p.precio}</strong><small>MXN${p.unidad ? " · " + (p.unidad === "caja" ? "por caja" : "mayoreo") : ""}</small>`}</div>
-      ${p.extra ? `<p><small>${esc(p.extra)}</small></p>` : ""}
-      <a class="btn btn-wa" data-wa="Hola, me interesa: ${esc(p.nombre)} (${esc(precioTxt(p))}). ¿Tienen disponible?" href="#">
-        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg>Pedir este producto</a>
-    </div>
-  </article>`).join("");
-
-const CATS = { incienso:"Inciensos de varita", conos:"Conos", sahumerio:"Palo santo y copal", porta:"Portainciensos y quemadores", lociones:"Lociones y aceites" };
-$("#tabla").innerHTML = Object.entries(CATS).map(([c, t]) =>
-  `<tr><th colspan="2" class="cat">${t}</th></tr>` + PRODUCTOS.filter(p => p.cat === c).map(p =>
-  `<tr><td>${esc(p.nombre)}${p.extra ? ` <small style="color:var(--muted)">(${esc(p.extra)})</small>` : ""}</td><td>${esc(precioTxt(p))}</td></tr>`).join("")).join("");
-
-// videos
 const VIDEOS = [
   { src:"video/v1", nombre:"Árbol encantado con hongos", precio:150 },
   { src:"video/v2", nombre:"Montaña con calavera", precio:150 },
@@ -387,35 +614,106 @@ const VIDEOS = [
   { src:"video/v4", nombre:"Dragón sobre calavera", precio:150 },
   { src:"video/v5", nombre:"Barca de esqueletos", precio:90 }
 ];
+
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const waLink = msg => `https://wa.me/${NEGOCIO.whatsapp}?text=${encodeURIComponent(msg)}`;
+const fmtTel = t => t.replace(/(\d{2})(\d{4})(\d{4})$/, "$1 $2 $3");
+const waTxt = "+" + NEGOCIO.whatsapp.replace(/^52(\d{2})(\d{4})(\d{4})$/, "52 $1 $2 $3");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const precioTxt = p => p.precio == null ? "Pregunta el precio" : `${p.desde ? "desde " : ""}$${p.precio}${p.unidad === "caja" ? " caja" : p.unidad === "mayoreo" ? " mayoreo" : ""}`;
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+
+// datos del negocio
+document.title = NEGOCIO.nombre;
+$$("[data-f]").forEach(el => el.textContent = NEGOCIO[el.dataset.f]);
+$("#tel").textContent = fmtTel(NEGOCIO.telefono);
+$("#tel").href = "tel:+52" + NEGOCIO.telefono;
+$("#wa-num").textContent = waTxt;
+$("#wa-foot").textContent = waTxt;
+$("#maps-btn").href = $("#maps-foot").href = NEGOCIO.mapsUrl;
+$("#year").textContent = new Date().getFullYear();
+$$(".f-fecha").forEach(e => e.textContent = NEGOCIO.fechaLegal);
+$$(".f-wa").forEach(e => e.textContent = waTxt);
+$$(".f-correo").forEach(e => e.textContent = NEGOCIO.correo);
+$$(".f-correo-wrap").forEach(e => e.hidden = !NEGOCIO.correo);
+$$(".f-iva").forEach(e => e.textContent = NEGOCIO.notaIVA);
+$("#nota-precios").textContent = ["Precios en pesos mexicanos.", NEGOCIO.notaIVA, "Sujetos a cambio y a existencia; el precio final es el que te confirmamos por WhatsApp."].filter(Boolean).join(" ");
+
+// cinta de aromas
+const AROMAS = ["Copal","Palo santo","Salvia blanca","Sándalo","Mirra","Canela","Lavanda","Ruda","Rosa","Pachuli","Jazmín","Vainilla","Sangre de dragón","Nag champa","Coco","Ámbar"];
+$("#ticker").innerHTML = [...AROMAS, ...AROMAS].map(a => `<span>${a}</span>`).join("");
+
+// catálogo
+$("#grid").innerHTML = PRODUCTOS.map((p, i) => `
+  <article class="card reveal" data-cat="${p.cat}" data-i="${i}">
+    <button class="img" type="button" data-i="${i}" aria-label="Ver fotos de ${esc(p.nombre)}"><img src="${p.fotos[0]}" alt="${esc(p.nombre)}" loading="lazy" decoding="async">${p.fotos.length > 1 ? `<span class="count">${p.fotos.length} fotos</span>` : ""}</button>
+    <div class="body">
+      <span class="tag">${esc(p.tag)}</span>
+      <h3>${esc(p.nombre)}</h3>
+      <p>${esc(p.desc)}</p>
+      ${p.variantes ? `<details><summary>${p.variantes.length} aromas disponibles</summary><ul>${p.variantes.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></details>` : ""}
+      ${p.extra ? `<p class="extra">${esc(p.extra)}</p>` : ""}
+      <div class="price">${p.precio == null ? `<strong class="ask">Pregunta el precio</strong>` :
+        `<strong>${p.desde ? "desde " : ""}$${p.precio}</strong><small>MXN${p.unidad ? " · " + (p.unidad === "caja" ? "por caja" : "mayoreo") : ""}</small>`}</div>
+      <a class="btn btn-wa" data-wa="Hola, me interesa: ${esc(p.nombre)} (${esc(precioTxt(p))}). ¿Tienen disponible?" href="#">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg>Pedir este producto</a>
+    </div>
+  </article>`).join("");
+
+const CATS = { incienso:"Inciensos de varita", conos:"Conos", sahumerio:"Palo santo y copal", porta:"Portainciensos y quemadores", lociones:"Lociones y aceites" };
+$("#tabla").innerHTML = Object.entries(CATS).map(([c, t]) =>
+  `<tr><th colspan="2" class="cat" scope="colgroup">${t}</th></tr>` + PRODUCTOS.filter(p => p.cat === c).map(p =>
+  `<tr><td>${esc(p.nombre)}${p.extra ? `<br><small>${esc(p.extra)}</small>` : ""}</td><td>${esc(precioTxt(p))}</td></tr>`).join("")).join("")
+  + `<tr><th colspan="2" class="cat" scope="colgroup">Quemadores de reflujo</th></tr>`
+  + VIDEOS.map(v => `<tr><td>${esc(v.nombre)}</td><td>${v.precio ? `$${v.precio} mayoreo` : "Pregunta el precio"}</td></tr>`).join("");
+
+// videos
 $("#vgrid").innerHTML = VIDEOS.map(v => `
-  <article class="vcard">
-    <video src="${v.src}.mp4" poster="${v.src}.jpg" controls muted loop playsinline preload="none"></video>
+  <article class="vcard reveal">
+    <video src="${v.src}.mp4" poster="${v.src}.jpg" controls muted loop playsinline preload="none" aria-label="Video del quemador ${esc(v.nombre)}"></video>
     <div class="body">
       <span class="tag">Quemador de reflujo</span>
       <h3>${esc(v.nombre)}</h3>
-      ${v.precio ? `<div class="price"><strong>$${v.precio}</strong><small>MXN · mayoreo</small></div>` : `<div class="price"><strong class="ask">Pregunta el precio</strong></div>`}
+      <div class="price">${v.precio ? `<strong>$${v.precio}</strong><small>MXN · mayoreo</small>` : `<strong class="ask">Pregunta el precio</strong>`}</div>
       <a class="btn btn-wa" data-wa="Hola, me interesa el quemador de reflujo: ${esc(v.nombre)}${v.precio ? ` ($${v.precio} mayoreo). ¿Tienen disponible?` : `. ¿Qué precio tiene?`}" href="#">
-        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-wa"/></svg>${v.precio ? "Pedir este producto" : "Pregunta el precio"}</a>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-wa"/></svg>${v.precio ? "Pedir" : "Pregunta"}</a>
     </div>
   </article>`).join("");
 
 // enlaces de WhatsApp
-document.querySelectorAll("[data-wa]").forEach(a => { a.href = waLink(a.dataset.wa); a.target = "_blank"; a.rel = "noopener"; });
+$$("[data-wa]").forEach(a => { a.href = waLink(a.dataset.wa); a.target = "_blank"; a.rel = "noopener"; });
 
-// filtros
-document.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
-  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
-  const cat = chip.dataset.cat;
-  document.querySelectorAll(".card").forEach(c => c.hidden = cat !== "todo" && c.dataset.cat !== cat);
+// filtros + búsqueda
+let cat = "todo";
+const haystack = PRODUCTOS.map(p => norm([p.nombre, p.tag, p.desc, p.extra || "", ...(p.variantes || [])].join(" ")));
+function filtrar(){
+  const q = norm($("#q").value.trim());
+  let shown = 0;
+  $$(".card").forEach(c => {
+    const i = +c.dataset.i;
+    const ok = (cat === "todo" || c.dataset.cat === cat) && (!q || q.split(/\s+/).every(w => haystack[i].includes(w)));
+    c.hidden = !ok; if (ok) shown++;
+  });
+  $("#empty").hidden = shown > 0;
+}
+$$(".chip").forEach(chip => chip.addEventListener("click", () => {
+  $$(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
+  cat = chip.dataset.cat; filtrar();
 }));
+$("#q").addEventListener("input", filtrar);
 
 // visor de fotos con galería
 const lb = $("#lb"); let fotos = [], idx = 0;
 const show = () => {
   $("img", lb).src = fotos[idx];
   const multi = fotos.length > 1;
-  ["prev","next"].forEach(c => $("." + c, lb).hidden = !multi);
-  $(".pos", lb).hidden = !multi; $(".pos", lb).textContent = `${idx + 1} / ${fotos.length}`;
+  [".prev",".next",".pos"].forEach(c => $(c, lb).hidden = !multi);
+  $(".pos", lb).textContent = `${idx + 1} / ${fotos.length}`;
 };
 const mover = d => { idx = (idx + d + fotos.length) % fotos.length; show(); };
 document.addEventListener("click", e => {
@@ -431,6 +729,90 @@ lb.addEventListener("keydown", e => { if (e.key === "ArrowLeft") mover(-1); if (
 let tx = null;
 lb.addEventListener("touchstart", e => tx = e.touches[0].clientX, { passive:true });
 lb.addEventListener("touchend", e => { if (tx == null) return; const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 40) mover(d < 0 ? 1 : -1); tx = null; });
+
+// avisos legales: se abren con #aviso-de-privacidad, #cookies, #terminos
+const LEGAL = ["aviso-de-privacidad","cookies","terminos"];
+function abrirLegal(){
+  const id = location.hash.slice(1);
+  LEGAL.forEach(k => { const d = document.getElementById(k); if (k !== id && d.open) d.close(); });
+  if (LEGAL.includes(id)) { const d = document.getElementById(id); if (!d.open) d.showModal(); }
+}
+LEGAL.forEach(k => {
+  const d = document.getElementById(k);
+  d.addEventListener("click", e => { if (e.target === d || e.target.classList.contains("x")) d.close(); });
+  d.addEventListener("close", () => { if (location.hash === "#" + k) history.replaceState(null, "", location.pathname + location.search); });
+});
+window.addEventListener("hashchange", abrirLegal);
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="#"]');
+  if (a && LEGAL.includes(a.getAttribute("href").slice(1)) && location.hash === a.getAttribute("href")) { e.preventDefault(); abrirLegal(); }
+});
+abrirLegal();
+
+// mapa: solo con consentimiento
+function cargarMapa(){
+  if ($("#map iframe")) return;
+  const f = document.createElement("iframe");
+  f.title = "Mapa de ubicación de " + NEGOCIO.nombre;
+  f.loading = "lazy"; f.referrerPolicy = "no-referrer-when-downgrade";
+  f.src = "https://www.google.com/maps?output=embed&q=" + encodeURIComponent(NEGOCIO.mapaBusqueda || NEGOCIO.direccion);
+  $("#map").appendChild(f); $("#map-gate").hidden = true;
+}
+$("#map-load").addEventListener("click", cargarMapa);
+
+// cookies
+const CK = "ij-consent-v1";
+function decidir(maps){
+  store.set(CK, { maps, fecha: new Date().toISOString() });
+  $("#cookie").hidden = true;
+  if (maps) cargarMapa();
+}
+$("#ck-all").addEventListener("click", () => decidir(true));
+$("#ck-min").addEventListener("click", () => decidir(false));
+function reabrir(){ $$("dialog[open]").forEach(d => d.close()); $("#cookie").hidden = false; $("#ck-all").focus(); }
+$("#cookie-settings").addEventListener("click", reabrir);
+$$("[data-cookie-reset]").forEach(b => b.addEventListener("click", reabrir));
+const prev = store.get(CK);
+if (!prev) $("#cookie").hidden = false; else if (prev.maps) cargarMapa();
+
+// humo del incienso (canvas)
+(() => {
+  const cv = $("#smoke"), ctx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, dpr = 1, wisps = [], run = true, t = 0;
+  function size(){
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  function src(){ return W > 860 ? { x: W * 0.74, y: H * 0.98 } : { x: W * 0.5, y: H * 1.02 }; }
+  function spawn(){
+    const s = src();
+    wisps.push({ x: s.x + (Math.random()-.5)*14, y: s.y, vx:(Math.random()-.5)*.25, vy: -(0.45 + Math.random()*0.5),
+      r: 10 + Math.random()*16, life: 0, max: 420 + Math.random()*260, ph: Math.random()*6.28 });
+  }
+  function frame(){
+    if (!run) return;
+    t += 1; ctx.clearRect(0,0,W,H);
+    if (t % 5 === 0 && wisps.length < 70) spawn();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = wisps.length - 1; i >= 0; i--){
+      const w = wisps[i]; w.life++;
+      w.x += w.vx + Math.sin((w.life + w.ph*40) / 46) * 0.55; w.y += w.vy; w.r += 0.16;
+      const k = w.life / w.max, a = Math.sin(Math.PI * Math.min(1,k)) * 0.11;
+      if (k >= 1 || w.y < -60){ wisps.splice(i,1); continue; }
+      const g = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.r);
+      g.addColorStop(0, `rgba(236,226,208,${a})`); g.addColorStop(1, "rgba(236,226,208,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 6.283); ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  size(); addEventListener("resize", size);
+  if (still){ for (let i=0;i<60;i++){ spawn(); } wisps.forEach((w,i)=>{ w.life = i*7; w.y -= i*7*0.7; w.r += i*1.1; }); t=0; run=true; frame(); run=false; return; }
+  new IntersectionObserver(([e]) => { const was = run; run = e.isIntersecting; if (run && !was) frame(); }).observe(cv);
+  document.addEventListener("visibilitychange", () => { const was = run; run = !document.hidden; if (run && !was) frame(); });
+  frame();
+})();
 </script>
 </body>
 </html>
