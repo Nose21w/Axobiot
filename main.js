@@ -230,6 +230,36 @@ function horasParaCrecer() {
   return Math.ceil((meta - datosJuego.segundosBuenCuidado) / 3600);
 }
 
+// ===== 2d. DÍA Y NOCHE =====
+// La pecera sigue la hora REAL del dispositivo: de noche se oscurece,
+// entra luz de luna y brilla el plancton.
+// Dato real: los ajolotes son más activos de noche (y prefieren poca luz).
+// 💡 Para PROBAR: pon una hora en HORA_DE_PRUEBA (22 = noche, 18.5 = atardecer).
+//    Antes de entregar, regrésalo a null.
+const HORA_DE_PRUEBA = null;
+
+function horaDelDia() {
+  if (HORA_DE_PRUEBA !== null) return HORA_DE_PRUEBA;
+  const ahora = new Date();
+  return ahora.getHours() + ahora.getMinutes() / 60;
+}
+
+// 0 = pleno día, 1 = noche cerrada (y entre medio al atardecer y al amanecer)
+function factorNoche() {
+  const h = horaDelDia();
+  if (h >= 7 && h < 18) return 0;
+  if (h >= 18 && h < 20) return (h - 18) / 2;   // atardece
+  if (h >= 5 && h < 7) return 1 - (h - 5) / 2;  // amanece
+  return 1;
+}
+
+// Qué tan "naranja" está el cielo (atardecer y amanecer)
+function factorAtardecer() {
+  const h = horaDelDia();
+  const cercania = (centro, ancho) => Math.max(0, 1 - Math.abs(h - centro) / ancho);
+  return Math.max(cercania(18.7, 1.4), cercania(6, 1.2));
+}
+
 // El nombre del sprite según su color y su etapa. Ej: "ajolote-dorado-larva"
 function spriteAjolote(color = datosJuego.color, etapa = etapaActual()) {
   return "ajolote-" + color + "-" + ETAPAS[etapa].forma;
@@ -689,21 +719,33 @@ k.loadSprite("ajolote",
     },
   },
 );
+// --- Parpadeo: el mismo dibujo con el ojo cerrado ---
+// En vez de dibujarlo otra vez, "cerramos" el ojo con código:
+// la parte de arriba del ojo (K = negro, W = brillo) se pinta del color del cuerpo,
+// y la línea de abajo (KK) queda como el párpado cerrado.
+function cerrarOjo(cuadro, filaDelOjo) {
+  return cuadro.map((fila, y) => (y === filaDelOjo ? fila.replace("KW", "PP") : fila));
+}
+const ajoloteParpadeo = cerrarOjo(ajoloteNadar1, 4);
+const larvaParpadeo = cerrarOjo(larvaNadar1, 2);
+
 // Un sprite por cada color y forma: "ajolote-rosa-larva", "ajolote-dorado-adulto", ...
+// Cuadros: 0-1 nadar, 2 feliz, 3 triste, 4 parpadeo
 const FORMAS_AJOLOTE = {
-  larva: [larvaNadar1, larvaNadar2, larvaFeliz, larvaTriste],
-  adulto: [ajoloteNadar1, ajoloteNadar2, ajoloteFeliz, ajoloteTriste],
+  larva: [larvaNadar1, larvaNadar2, larvaFeliz, larvaTriste, larvaParpadeo],
+  adulto: [ajoloteNadar1, ajoloteNadar2, ajoloteFeliz, ajoloteTriste, ajoloteParpadeo],
 };
 for (const color of COLORES_AJOLOTE) {
   for (const forma in FORMAS_AJOLOTE) {
     k.loadSprite("ajolote-" + color.id + "-" + forma,
       crearImagenPixel(FORMAS_AJOLOTE[forma], { ...PALETA, ...color.paleta }),
       {
-        sliceX: 4,
+        sliceX: 5,
         anims: {
           nadar: { from: 0, to: 1, loop: true, speed: 3 },
           feliz: 2,
           triste: 3,
+          parpadeo: 4,
         },
       },
     );
@@ -735,6 +777,7 @@ for (const nombre in dibujosSimples) {
 //    3. Tócalo donde quieras: sonar("nombre");
 const sonidosListos = {};
 let avisoAusenciaMostrado = false; // el "Estuviste fuera..." sale solo una vez
+let avisoNocheMostrado = false;    // el dato de la noche sale solo una vez
 
 // "fuentes" puede ser UNA fuente o una LISTA: se prueban en orden hasta
 // que una funcione. Cada fuente es el audio incrustado (data:...) o una ruta/link.
@@ -885,10 +928,21 @@ const crearMancha = (x, y) => [
   k.sprite("mancha"),
   k.pos(x, y),
   k.anchor("center"),
-  k.scale(3),
+  k.scale(0),       // empieza en 0 y "brota" (ver agregarMancha)
   k.area(),         // área = la "zona que se puede tocar" (para el click)
   k.opacity(0.85),
+  k.timer(),
   "mancha",
+  {
+    tam: 0,                  // tamaño base (lo animamos con tween)
+    fase: k.rand(0, 6),
+    limpiando: false,
+    // Tiembla un poquito, como algo blandito flotando
+    update() {
+      const temblor = Math.sin(k.time() * 2.5 + this.fase) * 0.06;
+      this.scale = k.vec2(this.tam * (1 + temblor), this.tam * (1 - temblor));
+    },
+  },
 ];
 
 // Las comidas que le podemos dar (la que cae se elige al azar)
@@ -928,14 +982,58 @@ const crearPared = (x, lado) => [
 ];
 
 // Moneda que cae en la pecera. Se recoge con un click.
+// Gira y brilla. Para que girar no cambie la zona que se toca,
+// la zona es un cuadro invisible y la moneda se dibuja aparte en draw().
+const ESCALA_MONEDA = 2.5;
 const crearMoneda = (x, y) => [
-  k.sprite("moneda"),
+  k.rect(20, 20),
+  k.opacity(0),     // el cuadro no se ve: solo sirve para tocarla
   k.pos(x, y),
   k.anchor("center"),
-  k.scale(2.5),
   k.area(),         // para poder darle click
   k.z(10),
   "moneda",
+  {
+    fase: k.rand(0, 6),
+    velocidadY: 0,
+    quieta: false,
+    recogida: false,
+    draw() {
+      const t = k.time() * 3 + this.fase;
+      // Girar = hacerla angosta y ancha (como una moneda que da vueltas)
+      const giro = Math.max(0.2, Math.abs(Math.cos(t)));
+      k.drawSprite({ sprite: "moneda", anchor: "center", scale: k.vec2(ESCALA_MONEDA * giro, ESCALA_MONEDA), opacity: 1 });
+      // Destello en forma de cruz que aparece de vez en cuando
+      const destello = Math.pow(Math.max(0, Math.sin(t * 0.5)), 12);
+      if (destello > 0.05) {
+        k.drawRect({ pos: POS_DESTELLO, width: 2, height: 10 * destello, anchor: "center", color: COLOR_TEXTO, opacity: destello });
+        k.drawRect({ pos: POS_DESTELLO, width: 10 * destello, height: 2, anchor: "center", color: COLOR_TEXTO, opacity: destello });
+      }
+    },
+  },
+];
+const POS_DESTELLO = k.vec2(6, -7);
+
+// Burbujita que sube moviéndose de lado y revienta al llegar arriba.
+// "empuje" le da un empujón inicial (para que salgan disparadas al limpiar).
+const crearBurbujita = (x, y, tam = 2.5, empuje = k.vec2(0, 0)) => [
+  k.circle(tam),
+  k.pos(x, y),
+  k.color(200, 240, 255),
+  k.opacity(0.7),
+  k.outline(1, k.rgb(255, 255, 255)),
+  k.z(4),
+  {
+    fase: k.rand(0, 6),
+    empuje,
+    update() {
+      this.empuje = this.empuje.scale(0.93); // el agua la va frenando
+      const subir = -26 - tam * 5;            // las grandes suben más rápido
+      const ladeo = Math.sin(k.time() * 6 + this.fase) * 12;
+      this.pos = this.pos.add((this.empuje.x + ladeo) * k.dt(), (this.empuje.y + subir) * k.dt());
+      if (this.pos.y < PECERA.arriba + 6) this.destroy(); // ¡pop! llegó a la superficie
+    },
+  },
 ];
 
 // Texto que sube y se desvanece (por ejemplo "+1 moneda")
@@ -951,6 +1049,7 @@ const crearTextoFlotante = (texto, x, y, color) => [
 ];
 
 // Botón con texto. Funciona con click o con el dedo en pantalla táctil.
+// Al tocarlo se "apachurra" y rebota: así se siente que respondió.
 function crearBoton(texto, x, y, ancho, accion) {
   const boton = k.add([
     k.rect(ancho, 32, { radius: 8 }),
@@ -959,6 +1058,8 @@ function crearBoton(texto, x, y, ancho, accion) {
     k.color(255, 200, 80),
     k.outline(3, k.rgb(120, 70, 20)),
     k.area(),
+    k.scale(1),
+    k.timer(),
   ]);
   // El texto es "hijo" del botón: se mueve junto con él.
   boton.add([
@@ -968,9 +1069,44 @@ function crearBoton(texto, x, y, ancho, accion) {
   ]);
   boton.onClick(() => {
     sonarClick();
+    apachurrar(boton);
     accion();
   });
   return boton;
+}
+
+// Animación de "apachurrón": se hace chiquito y rebota a su tamaño.
+// Sirve para cualquier objeto con scale() y timer().
+function apachurrar(objeto, cuanto = 0.85) {
+  objeto.tween(k.vec2(cuanto * 1.06, cuanto), k.vec2(1), 0.3, (escala) => { objeto.scale = escala; }, k.easings.easeOutElastic);
+}
+
+// ===== 6c. TRANSICIONES ENTRE ESCENAS =====
+// En vez de cambiar de golpe, la pantalla se oscurece (como un telón),
+// cambia de escena y se vuelve a aclarar.
+const COLOR_TELON = k.rgb(12, 20, 34);
+let cambiandoEscena = false;
+
+// Usa irA("escena") en lugar de irA("escena")
+function irA(nombre) {
+  if (cambiandoEscena) return; // si ya se está cambiando, no lo repetimos
+  cambiandoEscena = true;
+  const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(0), k.z(1000)]);
+  k.tween(0, 1, 0.16, (valor) => { telon.opacity = valor; }).onEnd(() => {
+    cambiandoEscena = false;
+    k.go(nombre);
+  });
+}
+
+// Usa escena("nombre", () => {...}) en lugar de k.scene(...):
+// es lo mismo, pero al entrar la pantalla aparece poco a poco.
+function escena(nombre, construir) {
+  k.scene(nombre, (...datos) => {
+    cambiandoEscena = false;
+    construir(...datos);
+    const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(1), k.z(1000)]);
+    k.tween(1, 0, 0.28, (valor) => { telon.opacity = valor; }).onEnd(() => telon.destroy());
+  });
 }
 
 // ===== 6b. LOGROS =====
@@ -1057,10 +1193,42 @@ function mostrarAvisoLogro(logro) {
 // ===== 7. ESCENA DE INICIO =====
 // Una escena es como un cuarto de una casa:
 // cada cuarto tiene sus propias cosas.
-k.scene("inicio", () => {
+escena("inicio", () => {
   detenerMusicaMinijuegos();
-  k.add([k.text("AXOBIOT", { size: 48 }), k.pos(240, 80), k.anchor("center"), k.color(255, 173, 198)]);
-  // Si ya tienes ajolote, sale TU ajolote; si no, uno rosa
+
+  // Fondo: burbujas que suben (varias, a distintas velocidades)
+  const burbujasFondo = Array.from({ length: 14 }, (_, i) => ({
+    x: 20 + i * 33, vel: 20 + (i * 37) % 30, fase: i * 1.3, radio: 2 + (i % 3),
+  }));
+  const posBurbujaFondo = k.vec2(0, 0);
+  const colorBurbujaFondo = k.rgb(120, 170, 220);
+  k.add([
+    k.z(-1),
+    {
+      draw() {
+        for (const b of burbujasFondo) {
+          posBurbujaFondo.x = b.x + Math.sin(k.time() * 1.5 + b.fase) * 6;
+          posBurbujaFondo.y = 370 - ((k.time() * b.vel + b.fase * 40) % 390);
+          k.drawCircle({ pos: posBurbujaFondo, radius: b.radio, color: colorBurbujaFondo, opacity: 0.35 });
+        }
+      },
+    },
+  ]);
+
+  // Título: cada letra es un objeto que sube y baja, como una ola
+  const TITULO = "AXOBIOT";
+  [...TITULO].forEach((letra, i) => {
+    const x = 240 + (i - (TITULO.length - 1) / 2) * 34;
+    k.add([
+      k.text(letra, { size: 48 }),
+      k.pos(x, 80),
+      k.anchor("center"),
+      k.color(255, 173, 198),
+      { update() { this.pos = k.vec2(x, 80 + Math.sin(k.time() * 3 - i * 0.6) * 7); } },
+    ]);
+  });
+
+  // Si ya tienes ajolote, sale TU ajolote; si no, uno rosa. Nada de lado a lado.
   const tieneAjolote = datosJuego.nombre && datosJuego.salud > 0;
   const etapa = ETAPAS[etapaActual()];
   k.add([
@@ -1068,6 +1236,13 @@ k.scene("inicio", () => {
     k.pos(240, 180),
     k.anchor("center"),
     k.scale(tieneAjolote ? etapa.escala * 1.7 : 5),
+    {
+      update() {
+        const t = k.time() * 0.8;
+        this.pos = k.vec2(240 + Math.sin(t) * 70, 180 + Math.sin(t * 2.3) * 6);
+        this.flipX = Math.cos(t) < 0; // mira hacia donde nada
+      },
+    },
   ]);
   if (tieneAjolote) {
     k.add([k.text(datosJuego.nombre + " te está esperando", { size: 16 }), k.pos(240, 245), k.anchor("center"), k.color(COLOR_DORADO)]);
@@ -1076,10 +1251,10 @@ k.scene("inicio", () => {
 
   function empezar() {
     // Si se enfermó mientras no estabas, vamos directo a la despedida
-    if (datosJuego.salud <= 0) k.go("despedida");
+    if (datosJuego.salud <= 0) irA("despedida");
     // Si todavía no tiene nombre, primero lo conoces
-    else if (!datosJuego.nombre) k.go("nuevoAjolote");
-    else k.go("acuario");
+    else if (!datosJuego.nombre) irA("nuevoAjolote");
+    else irA("acuario");
   }
   k.onKeyPress("space", empezar);
   k.onMousePress(empezar);
@@ -1104,7 +1279,7 @@ function puntoDelJuego(evento) {
 
 const NOMBRES_AL_AZAR = ["Atl", "Xochi", "Axo", "Tlali", "Mochi", "Nube", "Kiki", "Lolo", "Chimal", "Rosita", "Pancho", "Meztli"];
 
-k.scene("nuevoAjolote", () => {
+escena("nuevoAjolote", () => {
   let colorElegido = datosJuego.color;
   let nombre = "";
 
@@ -1128,11 +1303,14 @@ k.scene("nuevoAjolote", () => {
       k.color(40, 60, 90),
       k.outline(3, k.rgb(70, 90, 120)),
       k.area(),
+      k.scale(1),
+      k.timer(),
     ]);
     muestra.add([k.sprite(spriteAjolote(color.id, "larva"), { frame: 0 }), k.pos(0, -8), k.anchor("center"), k.scale(2.5)]);
     muestra.add([k.text(color.nombre, { size: 11 }), k.pos(0, 20), k.anchor("center")]);
     muestra.onClick(() => {
       sonarClick();
+      apachurrar(muestra, 0.9);
       elegirColor(color.id);
     });
     return { muestra, color };
@@ -1225,29 +1403,70 @@ k.scene("nuevoAjolote", () => {
     datosJuego.nombre = limpio;
     datosJuego.color = colorElegido;
     guardarPartida();
-    k.go("acuario");
+    irA("acuario");
   }
   crearBoton("¡Listo!", 240, 330, 160, listo);
 });
 
 // ===== 8. ESCENA DEL ACUARIO (juego principal) =====
-k.scene("acuario", () => {
+escena("acuario", () => {
   detenerMusicaMinijuegos(); // al volver a la pecera, se apaga
   cargarMusicaMinijuegos();  // la vamos cargando para que esté lista al jugar
 
-  // --- Fondo de la pecera ---
-  // ⚡ OPTIMIZACIÓN: en vez de crear muchos objetos (agua, arena,
-  // plantas, burbujas, decoraciones), UN solo objeto los dibuja a todos.
+  // --- Fondo de la pecera (¡vivo!) ---
+  // ⚡ OPTIMIZACIÓN: en vez de crear muchos objetos (agua, rayos de luz, plantas,
+  // piedritas, partículas, burbujas, decoraciones), UN solo objeto los dibuja a todos.
   // z(-1) lo pone hasta atrás, como el fondo de un escenario.
+  const ANCHO_PECERA = PECERA.der - PECERA.izq;
+  const ALTO_AGUA = ARENA_Y - PECERA.arriba;
   const posAgua = k.vec2(PECERA.izq, PECERA.arriba);
   const posArena = k.vec2(PECERA.izq, ARENA_Y);
-  const posBurbuja = k.vec2(0, 0); // se reutiliza para todas las burbujas
-  const plantas = [60, 160, 350, 440].map((x, i) => ({ pos: k.vec2(x, ARENA_Y - 50 - i * 8), alto: 50 + i * 8 }));
-  const colorAgua = k.rgb(60, 140, 190);
-  const colorArena = k.rgb(222, 196, 140);
-  const colorPlanta = k.rgb(70, 160, 90);
+  const posTemporal = k.vec2(0, 0); // se reutiliza para dibujar muchas cosas
   const colorBurbuja = k.rgb(200, 240, 255);
   const colorVidrio = k.rgb(190, 230, 255);
+  const colorArena = k.rgb(222, 196, 140);
+  const colorArenaOscura = k.rgb(196, 168, 112);
+  const colorArenaClara = k.rgb(240, 222, 178);
+  const colorPlanta = k.rgb(70, 160, 90);
+  const colorPlanta2 = k.rgb(90, 185, 105);
+  const colorBlanco = k.rgb(255, 255, 255);
+  const colorPlancton = k.rgb(120, 255, 230);
+  const colorNoche = k.rgb(8, 16, 48);
+  const colorAtardecer = k.rgb(255, 140, 80);
+  // Agua: [arriba, abajo] de día y de noche (se mezclan según la hora)
+  const aguaDia = [k.rgb(95, 180, 220), k.rgb(38, 108, 165)];
+  const aguaNoche = [k.rgb(30, 55, 105), k.rgb(10, 22, 55)];
+  const rayoDia = k.rgb(255, 250, 215);
+  const rayoNoche = k.rgb(170, 195, 255);
+  const FRANJAS_AGUA = 8;
+
+  // Números "al azar" que siempre salen iguales (semilla fija),
+  // así las piedritas no cambian de lugar cada vez que entras.
+  let semilla = 7;
+  const azarFijo = (a, b) => {
+    semilla = (semilla * 16807) % 2147483647;
+    return a + (b - a) * (semilla / 2147483647);
+  };
+  const piedritas = Array.from({ length: 28 }, () => ({
+    pos: k.vec2(azarFijo(PECERA.izq + 6, PECERA.der - 6), azarFijo(ARENA_Y + 4, PECERA.abajo - 4)),
+    radio: azarFijo(1.2, 3),
+    color: azarFijo(0, 1) < 0.5 ? colorArenaOscura : colorArenaClara,
+  }));
+  const plantas = [60, 160, 350, 440].map((x, i) => ({
+    x: x + 5, alto: 50 + i * 8, fase: i * 1.7, segmentos: 7,
+  }));
+  const rayos = [
+    { x: 100, ancho: 30, fase: 0 },
+    { x: 215, ancho: 44, fase: 2.1 },
+    { x: 340, ancho: 26, fase: 4.2 },
+  ];
+  const motas = Array.from({ length: 16 }, () => ({
+    x: azarFijo(PECERA.izq + 10, PECERA.der - 10),
+    y: azarFijo(PECERA.arriba + 10, ARENA_Y - 10),
+    vel: azarFijo(3, 9),
+    fase: azarFijo(0, 6),
+    radio: azarFijo(0.8, 1.8),
+  }));
 
   // Solo las decoraciones que el jugador puso en la pecera
   const decoraciones = ARTICULOS
@@ -1258,23 +1477,87 @@ k.scene("acuario", () => {
     k.z(-1),
     {
       draw() {
-        k.drawRect({ pos: posAgua, width: PECERA.der - PECERA.izq, height: PECERA.abajo - PECERA.arriba, color: colorAgua });
-        k.drawRect({ pos: posArena, width: PECERA.der - PECERA.izq, height: PECERA.abajo - ARENA_Y, color: colorArena });
+        const t = k.time();
+        const noche = factorNoche();
+        const atardecer = factorAtardecer();
+
+        // 1. Agua en franjas: más clara arriba (entra la luz) y más oscura abajo
+        const arriba = aguaDia[0].lerp(aguaNoche[0], noche);
+        const abajo = aguaDia[1].lerp(aguaNoche[1], noche);
+        const altoFranja = ALTO_AGUA / FRANJAS_AGUA;
+        for (let i = 0; i < FRANJAS_AGUA; i++) {
+          posTemporal.x = PECERA.izq;
+          posTemporal.y = PECERA.arriba + i * altoFranja;
+          k.drawRect({ pos: posTemporal, width: ANCHO_PECERA, height: altoFranja + 1, color: arriba.lerp(abajo, i / (FRANJAS_AGUA - 1)) });
+        }
+
+        // 2. Rayos de luz (de sol o de luna) que se mueven despacito
+        const colorRayo = rayoDia.lerp(rayoNoche, noche);
+        for (const rayo of rayos) {
+          posTemporal.x = rayo.x + Math.sin(t * 0.3 + rayo.fase) * 12;
+          posTemporal.y = PECERA.arriba;
+          const brillo = (0.06 + 0.035 * Math.sin(t * 0.7 + rayo.fase)) * (1 - 0.35 * noche);
+          k.drawRect({ pos: posTemporal, width: rayo.ancho, height: ALTO_AGUA, angle: 12, color: colorRayo, opacity: brillo });
+        }
+
+        // 3. Plantas que se mecen: cada pedacito se mueve un poco más que el de abajo
         for (const planta of plantas) {
-          k.drawRect({ pos: planta.pos, width: 10, height: planta.alto, color: colorPlanta, radius: 4 });
+          const altoPedazo = planta.alto / planta.segmentos;
+          for (let p = 0; p < planta.segmentos; p++) {
+            const ancho = 11 - p * 0.9;
+            posTemporal.x = planta.x + Math.sin(t * 1.3 + planta.fase + p * 0.45) * p * 1.2 - ancho / 2;
+            posTemporal.y = ARENA_Y - (p + 1) * altoPedazo;
+            k.drawRect({ pos: posTemporal, width: ancho, height: altoPedazo + 1, color: p % 2 ? colorPlanta2 : colorPlanta, radius: 3 });
+          }
+        }
+
+        // 4. Arena con piedritas
+        k.drawRect({ pos: posArena, width: ANCHO_PECERA, height: PECERA.abajo - ARENA_Y, color: colorArena });
+        for (const piedra of piedritas) {
+          k.drawCircle({ pos: piedra.pos, radius: piedra.radio, color: piedra.color });
         }
         for (const deco of decoraciones) {
           k.drawSprite({ sprite: deco.sprite, pos: deco.pos, anchor: "bot", scale: ESCALA_3 });
         }
-        // Burbujas que suben sin parar
+
+        // 5. Burbujas que suben sin parar (moviéndose de lado)
         for (let i = 0; i < 5; i++) {
-          posBurbuja.x = PECERA.izq + 50 + i * 85;
-          posBurbuja.y = ARENA_Y - ((k.time() * 35 + i * 53) % (ARENA_Y - PECERA.arriba));
-          k.drawCircle({ pos: posBurbuja, radius: 4, color: colorBurbuja, opacity: 0.6 });
+          posTemporal.x = PECERA.izq + 50 + i * 85 + Math.sin(t * 2 + i) * 4;
+          posTemporal.y = ARENA_Y - ((t * 35 + i * 53) % ALTO_AGUA);
+          k.drawCircle({ pos: posTemporal, radius: 4, color: colorBurbuja, opacity: 0.55 });
         }
-        // Vidrio de la pecera
+
+        // 6. Partículas flotando. De noche se vuelven plancton que brilla.
+        const colorMota = colorBlanco.lerp(colorPlancton, noche);
+        for (const mota of motas) {
+          posTemporal.x = mota.x + Math.sin(t * 0.4 + mota.fase) * 10;
+          posTemporal.y = ARENA_Y - ((ARENA_Y - mota.y + t * mota.vel) % ALTO_AGUA);
+          const brilloNoche = 0.35 + 0.45 * Math.max(0, Math.sin(t * 1.8 + mota.fase));
+          const opacidad = 0.22 * (1 - noche) + brilloNoche * noche;
+          k.drawCircle({ pos: posTemporal, radius: mota.radio + noche * 0.8, color: colorMota, opacity: opacidad });
+        }
+
+        // 7. Tinte de la hora: naranja al atardecer, azul oscuro de noche
+        if (atardecer > 0) {
+          k.drawRect({ pos: posAgua, width: ANCHO_PECERA, height: PECERA.abajo - PECERA.arriba, color: colorAtardecer, opacity: 0.13 * atardecer });
+        }
+        if (noche > 0) {
+          k.drawRect({ pos: posAgua, width: ANCHO_PECERA, height: PECERA.abajo - PECERA.arriba, color: colorNoche, opacity: 0.32 * noche });
+        }
+
+        // 8. Superficie del agua: una línea brillante que ondula
+        for (let x = 0; x < ANCHO_PECERA; x += 6) {
+          posTemporal.x = PECERA.izq + x;
+          posTemporal.y = PECERA.arriba + 3 + Math.sin(t * 2.2 + x * 0.06) * 1.6;
+          k.drawRect({ pos: posTemporal, width: 6, height: 2, color: colorBlanco, opacity: 0.3 });
+        }
+
+        // 9. Vidrio de la pecera con un reflejo
+        posTemporal.x = PECERA.der - 26;
+        posTemporal.y = PECERA.arriba + 8;
+        k.drawRect({ pos: posTemporal, width: 6, height: 70, color: colorBlanco, opacity: 0.12, radius: 3 });
         k.drawRect({
-          pos: posAgua, width: PECERA.der - PECERA.izq, height: PECERA.abajo - PECERA.arriba,
+          pos: posAgua, width: ANCHO_PECERA, height: PECERA.abajo - PECERA.arriba,
           fill: false, outline: { width: 4, color: colorVidrio },
         });
       },
@@ -1328,8 +1611,36 @@ k.scene("acuario", () => {
   let destino = null;         // lugar del agua que tocaste (o null)
 
   let comiendo = false;       // ¿se está comiendo algo ahorita?
+  let proximoParpadeo = k.rand(1.5, 4);   // segundos para el siguiente parpadeo
+  let proximaBurbuja = k.rand(2, 4);      // segundos para la siguiente burbujita
 
   ajolote.onUpdate(() => {
+    // --- Parpadear de vez en cuando (como un ser vivo) ---
+    proximoParpadeo -= k.dt();
+    if (proximoParpadeo <= 0) {
+      proximoParpadeo = k.rand(2.5, 5.5);
+      if (!comiendo && estadoAnimo === "nadar" && tiempoFeliz <= 0) {
+        ajolote.play("parpadeo");
+        ajolote.wait(0.14, () => {
+          if (!comiendo && estadoAnimo === "nadar") ajolote.play("nadar");
+        });
+      }
+    }
+    // --- Soltar una burbujita por la boca ---
+    proximaBurbuja -= k.dt();
+    if (proximaBurbuja <= 0) {
+      proximaBurbuja = k.rand(2.5, 5);
+      const lado = ajolote.flipX ? -1 : 1;
+      k.add(crearBurbujita(
+        ajolote.pos.x + lado * etapa.boca[0] * etapa.escala,
+        ajolote.pos.y - 4,
+        k.rand(1.8, 3),
+      ));
+    }
+
+    // De noche nada más rápido (los ajolotes son más activos de noche)
+    const velocidad = VELOCIDAD_NADO * (1 + 0.5 * factorNoche());
+
     if (comiendo) {
       // Mientras come se queda quieto, masticando
     } else if (bocadoActual) {
@@ -1351,7 +1662,7 @@ k.scene("acuario", () => {
       const alturaDeseada = ALTURA_NADO + Math.sin(k.time() * 2) * 12;
       // move() ya multiplica por dt (el "tic" del reloj entre fotogramas),
       // así la velocidad es igual en cualquier computadora.
-      ajolote.move(direccion * VELOCIDAD_NADO, (alturaDeseada - ajolote.pos.y) * 3);
+      ajolote.move(direccion * velocidad, (alturaDeseada - ajolote.pos.y) * 3);
       ajolote.flipX = direccion < 0; // voltea el dibujo según hacia dónde nada
     }
     // El sombrero se voltea junto con el ajolote (solo cuando cambia de lado)
@@ -1457,7 +1768,7 @@ k.scene("acuario", () => {
 
   // Si la vida llega a 0, termina el juego
   ajolote.onDeath(() => {
-    k.go("despedida");
+    irA("despedida");
   });
 
   // --- Interactuar con el ajolote ---
@@ -1528,7 +1839,9 @@ k.scene("acuario", () => {
   function agregarMancha() {
     const x = k.rand(PECERA.izq + 30, PECERA.der - 30);
     const y = k.rand(PECERA.arriba + 25, ARENA_Y - 20);
-    k.add(crearMancha(x, y));
+    const mancha = k.add(crearMancha(x, y));
+    // "Brota" con un rebote
+    mancha.tween(0, 3, 0.4, (tam) => { mancha.tam = tam; }, k.easings.easeOutBack);
   }
   // Volvemos a poner las manchas que había antes de salir de la escena
   // (o las que aparecieron mientras no estabas)
@@ -1538,9 +1851,19 @@ k.scene("acuario", () => {
 
   // LIMPIAR: click sobre una mancha, SOLO si el click fue dentro de la pecera
   k.onClick("mancha", (mancha) => {
-    if (!estaEnPecera(k.mousePos())) return;
-    mancha.destroy();
+    if (!estaEnPecera(k.mousePos()) || mancha.limpiando) return;
+    mancha.limpiando = true;
+    mancha.unuse("area"); // ya no se puede volver a tocar
     datosJuego.manchas = Math.max(0, datosJuego.manchas - 1);
+    // ¡Explota en burbujas! Salen disparadas hacia todos lados
+    for (let i = 0; i < 8; i++) {
+      const angulo = (i / 8) * Math.PI * 2;
+      const empuje = k.vec2(Math.cos(angulo), Math.sin(angulo)).scale(k.rand(60, 110));
+      k.add(crearBurbujita(mancha.pos.x, mancha.pos.y, k.rand(1.5, 3.5), empuje));
+    }
+    // Se encoge y desaparece
+    mancha.tween(mancha.tam, 0, 0.25, (tam) => { mancha.tam = tam; }, k.easings.easeInBack)
+      .onEnd(() => mancha.destroy());
     revisarLogros();
   });
 
@@ -1563,13 +1886,28 @@ k.scene("acuario", () => {
   }
 
   // --- Monedas que caen en la pecera ---
+  const PISO_MONEDA = ARENA_Y - 6;
   function soltarMoneda(x, y) {
     const moneda = k.add(crearMoneda(x, y));
-    // La moneda se hunde despacio hasta la arena
+    // Se hunde (el agua no la deja ir muy rápido) y rebota al llegar a la arena
     moneda.onUpdate(() => {
-      if (moneda.pos.y < ARENA_Y - 6) moneda.move(0, 50);
+      if (moneda.recogida || moneda.quieta) return;
+      moneda.velocidadY = Math.min(moneda.velocidadY + 140 * k.dt(), 75);
+      let y = moneda.pos.y + moneda.velocidadY * k.dt();
+      if (y >= PISO_MONEDA) {
+        y = PISO_MONEDA;
+        if (moneda.velocidadY > 25) {
+          moneda.velocidadY = -moneda.velocidadY * 0.45; // ¡boing!
+          k.add(crearBurbujita(moneda.pos.x, PISO_MONEDA, 1.5));
+        } else {
+          moneda.velocidadY = 0;
+          moneda.quieta = true;
+        }
+      }
+      moneda.pos = k.vec2(moneda.pos.x, y);
     });
   }
+  let popContador = 0; // para que el contador de monedas "salte" al llegar una
   // Volvemos a poner las monedas que no recogiste (ya en la arena)
   for (let i = 0; i < datosJuego.monedasEnPecera; i++) {
     soltarMoneda(k.rand(PECERA.izq + 30, PECERA.der - 30), ARENA_Y - 6);
@@ -1577,13 +1915,25 @@ k.scene("acuario", () => {
 
   // RECOGER: click sobre una moneda dentro de la pecera
   k.onClick("moneda", (moneda) => {
-    if (!estaEnPecera(k.mousePos())) return;
+    if (!estaEnPecera(k.mousePos()) || moneda.recogida) return;
+    moneda.recogida = true;
+    moneda.unuse("area"); // ya no se puede volver a tocar
     k.add(crearTextoFlotante("+1", moneda.pos.x, moneda.pos.y - 15, COLOR_DORADO));
-    moneda.destroy();
     datosJuego.monedas++;
     datosJuego.monedasEnPecera--;
     datosJuego.monedasRecogidas++;
     revisarLogros();
+    // ¡Vuela al contador de monedas! (en curva, como si la lanzaras)
+    const desde = moneda.pos;
+    const hasta = k.vec2(posIconoMoneda.x + 8, posIconoMoneda.y + 8);
+    moneda.use(k.z(150)); // por encima de las barras
+    k.tween(0, 1, 0.6, (avance) => {
+      const punto = desde.lerp(hasta, avance);
+      moneda.pos = k.vec2(punto.x, punto.y - Math.sin(avance * Math.PI) * 60);
+    }, k.easings.easeInOutQuad).onEnd(() => {
+      moneda.destroy();
+      popContador = 1;
+    });
   });
 
   // ¿Cayó una moneda nueva? ponerAlDia() la cuenta en los datos;
@@ -1605,6 +1955,12 @@ k.scene("acuario", () => {
     mostrarMensaje("Estuviste fuera " + formatoAusencia(segundosFuera));
   }
   avisoAusenciaMostrado = true;
+
+  // De noche, la primera vez te contamos un dato real
+  if (factorNoche() > 0.5 && !avisoNocheMostrado) {
+    avisoNocheMostrado = true;
+    k.wait(segundosFuera > 10 * 60 ? 2.2 : 0.4, () => mostrarMensaje("De noche los ajolotes están más activos"));
+  }
 
   // ¡CRECIÓ! (puede pasar jugando o mientras no estabas)
   if (datosJuego.etapaVista !== etapaActual()) {
@@ -1639,7 +1995,8 @@ k.scene("acuario", () => {
     if (!estaEnPecera(punto)) return;
     // Si tocaste una mancha, una moneda o al ajolote, eso tiene su propia acción
     const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros"]
-      .some((tag) => k.get(tag).some((cosa) => cosa.isHovering()));
+      // (las monedas que vuelan y las manchas que se limpian ya no tienen área: se saltan)
+      .some((tag) => k.get(tag).some((cosa) => cosa.isHovering && cosa.isHovering()));
     if (tocoAlgo) return;
     // k.clamp() mantiene un número dentro de un rango (para que no se salga del agua)
     destino = k.vec2(
@@ -1671,7 +2028,6 @@ k.scene("acuario", () => {
   }
   const posBurbujaPensamiento = k.vec2(0, 0);
   const posPuntito = k.vec2(0, 0);
-  const colorBlanco = k.rgb(255, 255, 255);
   k.add([
     k.z(60),
     {
@@ -1694,11 +2050,11 @@ k.scene("acuario", () => {
   // --- Botones (click/dedo) y teclas (para botones físicos) ---
   crearBoton("Comer (1)", 63, 330, 108, soltarBocado);
   crearBoton("Saludar (2)", 181, 330, 108, saludarAjolote);
-  crearBoton("Tienda (3)", 299, 330, 108, () => k.go("tienda"));
+  crearBoton("Tienda (3)", 299, 330, 108, () => irA("tienda"));
   crearBoton("Jugar (4)", 417, 330, 108, irAJugar);
   k.onKeyPress("1", soltarBocado);
   k.onKeyPress("2", saludarAjolote);
-  k.onKeyPress("3", () => k.go("tienda"));
+  k.onKeyPress("3", () => irA("tienda"));
   k.onKeyPress("4", irAJugar);
 
   // Botón de logros: un trofeo en la esquina de la pecera (o tecla 5)
@@ -1713,13 +2069,13 @@ k.scene("acuario", () => {
   ]);
   botonLogros.onClick(() => {
     sonarClick();
-    k.go("logros");
+    irA("logros");
   });
-  k.onKeyPress("5", () => k.go("logros"));
+  k.onKeyPress("5", () => irA("logros"));
 
   // Abre el menú de minijuegos (ahí se revisa si tiene hambre)
   function irAJugar() {
-    k.go("minijuegos");
+    irA("minijuegos");
   }
 
   // --- Barras de necesidades (arriba) ---
@@ -1729,7 +2085,8 @@ k.scene("acuario", () => {
     { nombre: "Agua", x: 132, color: k.rgb(90, 190, 255), valor: calcularLimpieza },
     { nombre: "Ánimo", x: 250, color: k.rgb(255, 120, 180), valor: () => datosJuego.animo },
     { nombre: "Salud", x: 368, color: k.rgb(110, 220, 120), valor: () => ajolote.hp },
-  ].map((barra) => ({ ...barra, posTexto: k.vec2(barra.x, 4), posBarra: k.vec2(barra.x, 21) }));
+  ].map((barra) => ({ ...barra, posTexto: k.vec2(barra.x, 4), posBarra: k.vec2(barra.x, 21), mostrado: barra.valor() }));
+  const colorAlerta = k.rgb(255, 70, 70);
   const colorFondoBarra = k.rgb(50, 50, 70);
   const posIconoMoneda = k.vec2(14, 38);
   const posTextoMonedas = k.vec2(34, 41);
@@ -1745,12 +2102,21 @@ k.scene("acuario", () => {
     {
       draw() {
         for (const barra of barras) {
-          k.drawText({ text: barra.nombre, pos: barra.posTexto, size: 13, color: COLOR_TEXTO });
+          // La barra se mueve SUAVE hacia su valor (no de golpe)
+          const valor = barra.valor();
+          barra.mostrado += (valor - barra.mostrado) * Math.min(1, k.dt() * 6);
+          // Si está muy baja, parpadea en rojo y avisa con "!"
+          const bajo = valor < 25;
+          const alerta = bajo && Math.sin(k.time() * 8) > 0;
+          k.drawText({ text: barra.nombre + (bajo ? " !" : ""), pos: barra.posTexto, size: 13, color: bajo ? colorAlerta : COLOR_TEXTO });
           k.drawRect({ pos: barra.posBarra, width: ANCHO_BARRA, height: 10, color: colorFondoBarra, radius: 3 });
-          k.drawRect({ pos: barra.posBarra, width: Math.max(0, ANCHO_BARRA * barra.valor() / 100), height: 10, color: barra.color, radius: 3 });
+          k.drawRect({ pos: barra.posBarra, width: Math.max(0, ANCHO_BARRA * barra.mostrado / 100), height: 10, color: alerta ? colorAlerta : barra.color, radius: 3 });
         }
-        k.drawSprite({ sprite: "moneda", pos: posIconoMoneda, scale: ESCALA_2 });
-        k.drawText({ text: "x " + datosJuego.monedas, pos: posTextoMonedas, size: 13, color: COLOR_DORADO });
+        // El contador de monedas "salta" cuando llega una
+        popContador = Math.max(0, popContador - k.dt() * 4);
+        const salto = 1 + popContador * 0.6;
+        k.drawSprite({ sprite: "moneda", pos: posIconoMoneda, scale: ESCALA_2.scale(salto) });
+        k.drawText({ text: "x " + datosJuego.monedas, pos: posTextoMonedas, size: 13 * salto, color: COLOR_DORADO });
         // Cuenta regresiva para la siguiente moneda
         const faltan = (segundosDeEspera() - datosJuego.segundosMoneda) / VELOCIDAD_DEL_TIEMPO;
         k.drawText({ text: "Próxima moneda: " + formatoReloj(faltan), pos: posTextoReloj, size: 13, color: COLOR_TEXTO });
@@ -1777,7 +2143,7 @@ k.scene("acuario", () => {
     // Si creció mientras mirabas, volvemos a entrar a la pecera
     // (así se carga su dibujo nuevo y se hace la celebración)
     if (!comiendo && datosJuego.etapaVista !== etapaActual()) {
-      k.go("acuario");
+      irA("acuario");
       return;
     }
     tiempoFeliz = Math.max(0, tiempoFeliz - k.dt());
@@ -1829,13 +2195,13 @@ function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord }) {
   }
   panel.add([k.text("Monedas: +" + monedas, { size: 16 }), k.pos(0, 0), k.anchor("center"), k.color(COLOR_DORADO)]);
   panel.add([k.text("Ánimo: +" + ANIMO_POR_JUGAR + "   Comida: -" + COMIDA_QUE_GASTA_JUGAR, { size: 14 }), k.pos(0, 24), k.anchor("center")]);
-  crearBoton("Volver (0)", 240, 245, 160, () => k.go("minijuegos"));
+  crearBoton("Volver (0)", 240, 245, 160, () => irA("minijuegos"));
 }
 
 // ===== 8b. MINIJUEGO: ATRAPA LA COMIDA =====
 // Mueve al ajolote para atrapar lombrices, gusanos y artemias.
 // ¡Esquiva la basura! Cada 10 bocados ganas 1 moneda.
-k.scene("jugar", () => {
+escena("jugar", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   let puntos = 0;
   let vidas = VIDAS_MINIJUEGO;
@@ -1978,8 +2344,8 @@ k.scene("jugar", () => {
   }
 
   // Salir: si sales antes de terminar, no hay premio
-  k.onKeyPress("0", () => k.go("minijuegos"));
-  k.onKeyPress("escape", () => k.go("minijuegos"));
+  k.onKeyPress("0", () => irA("minijuegos"));
+  k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
 // ===== 8c. MINIJUEGO: LIMPIA EL CANAL =====
@@ -1987,7 +2353,7 @@ k.scene("jugar", () => {
 // es uno de sus peores problemas. Saca la basura que sale en 9 lugares del agua
 // (tocándola o con las teclas 1 a 9, acomodadas como en el teclado numérico).
 // ¡Cuidado! A veces sale un ajolotito: a ese NO lo toques.
-k.scene("limpiar", () => {
+escena("limpiar", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   let puntos = 0;
   let vidas = VIDAS_LIMPIA;
@@ -2138,14 +2504,14 @@ k.scene("limpiar", () => {
     });
   }
 
-  k.onKeyPress("0", () => k.go("minijuegos"));
-  k.onKeyPress("escape", () => k.go("minijuegos"));
+  k.onKeyPress("0", () => irA("minijuegos"));
+  k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
 // ===== 8d. MINIJUEGO: MEMORAMA =====
 // Voltea las tarjetas de dos en dos y encuentra las parejas.
 // Se juega tocando, o con las flechas + ESPACIO.
-k.scene("memorama", () => {
+escena("memorama", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   // Los dibujos del memorama (cada uno sale 2 veces)
   const DIBUJOS = ["lombriz", "gusanoSangre", "artemia", "moneda", "corazon", "corona"].slice(0, PAREJAS_MEMORAMA);
@@ -2275,7 +2641,7 @@ k.scene("memorama", () => {
       },
     },
   ]);
-  crearBoton("Salir (0)", 430, 336, 90, () => k.go("minijuegos"));
+  crearBoton("Salir (0)", 430, 336, 90, () => irA("minijuegos"));
 
   function terminar() {
     // Quitamos las tarjetas y el marco para que el panel se vea limpio
@@ -2291,8 +2657,8 @@ k.scene("memorama", () => {
     });
   }
 
-  k.onKeyPress("0", () => k.go("minijuegos"));
-  k.onKeyPress("escape", () => k.go("minijuegos"));
+  k.onKeyPress("0", () => irA("minijuegos"));
+  k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
 // ===== 8e. MENÚ DE MINIJUEGOS =====
@@ -2316,7 +2682,7 @@ const MINIJUEGOS = [
   },
 ];
 
-k.scene("minijuegos", () => {
+escena("minijuegos", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   k.add([k.text("MINIJUEGOS", { size: 30 }), k.pos(240, 26), k.anchor("center"), k.color(COLOR_DORADO)]);
   k.add([
@@ -2333,7 +2699,7 @@ k.scene("minijuegos", () => {
       textoMensaje.wait(2.5, () => { textoMensaje.text = ""; });
       return;
     }
-    k.go(minijuego.escena);
+    irA(minijuego.escena);
   }
 
   MINIJUEGOS.forEach((minijuego, i) => {
@@ -2344,6 +2710,10 @@ k.scene("minijuegos", () => {
       k.color(40, 60, 90),
       k.outline(3, k.rgb(120, 160, 210)),
       k.area(),
+      k.scale(1),
+      k.timer(),
+      // Cada tarjeta flota un poquito, cada una a su ritmo
+      { update() { this.pos = k.vec2(this.pos.x, 175 + Math.sin(k.time() * 2 + i) * 3); } },
     ]);
     tarjeta.add([k.text(String(i + 1), { size: 14 }), k.pos(-56, -84), k.anchor("center"), k.color(120, 160, 210)]);
     tarjeta.add([k.sprite(minijuego.icono), k.pos(0, -52), k.anchor("center"), k.scale(4)]);
@@ -2352,6 +2722,7 @@ k.scene("minijuegos", () => {
     tarjeta.add([k.text(minijuego.record(), { size: 11 }), k.pos(0, 78), k.anchor("center"), k.color(COLOR_DORADO)]);
     tarjeta.onClick(() => {
       sonarClick();
+      apachurrar(tarjeta, 0.92);
       elegir(minijuego);
     });
     tarjeta.onHover(() => { tarjeta.color = k.rgb(55, 85, 125); });
@@ -2359,13 +2730,13 @@ k.scene("minijuegos", () => {
     k.onKeyPress(String(i + 1), () => elegir(minijuego));
   });
 
-  crearBoton("Volver (0)", 240, 336, 160, () => k.go("acuario"));
-  k.onKeyPress("0", () => k.go("acuario"));
-  k.onKeyPress("escape", () => k.go("acuario"));
+  crearBoton("Volver (0)", 240, 336, 160, () => irA("acuario"));
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
 });
 
 // ===== 8f. ESCENA DE LOGROS =====
-k.scene("logros", () => {
+escena("logros", () => {
   const ganados = datosJuego.logros.length;
   k.add([k.text("LOGROS", { size: 26 }), k.pos(240, 20), k.anchor("center"), k.color(COLOR_DORADO)]);
   k.add([
@@ -2397,13 +2768,13 @@ k.scene("logros", () => {
     tarjeta.add([k.text(logro.descripcion, { size: 9 }), k.pos(34, 15), k.color(ganado ? COLOR_TEXTO : k.rgb(120, 130, 150))]);
   });
 
-  crearBoton("Volver (0)", 240, 336, 160, () => k.go("acuario"));
-  k.onKeyPress("0", () => k.go("acuario"));
-  k.onKeyPress("escape", () => k.go("acuario"));
+  crearBoton("Volver (0)", 240, 336, 160, () => irA("acuario"));
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
 });
 
 // ===== 9. ESCENA DE LA TIENDA =====
-k.scene("tienda", () => {
+escena("tienda", () => {
   k.add([k.text("TIENDA", { size: 30 }), k.pos(240, 22), k.anchor("center"), k.color(COLOR_DORADO)]);
   const textoMonedas = k.add([k.text("", { size: 16 }), k.pos(240, 50), k.anchor("center")]);
   const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 308), k.anchor("center"), k.timer()]);
@@ -2459,6 +2830,8 @@ k.scene("tienda", () => {
       k.color(40, 60, 90),
       k.outline(3, k.rgb(120, 160, 210)),
       k.area(),
+      k.scale(1),
+      k.timer(),
     ]);
     // Hijos de la tarjeta: dibujo, nombre y estado
     tarjeta.add([k.sprite(articulo.id), k.pos(0, -18), k.anchor("center"), k.scale(3)]);
@@ -2466,6 +2839,7 @@ k.scene("tienda", () => {
     const etiqueta = tarjeta.add([k.text("", { size: 13 }), k.pos(0, 40), k.anchor("center"), k.color(COLOR_DORADO)]);
     tarjeta.onClick(() => {
       sonarClick();
+      apachurrar(tarjeta, 0.9);
       usarArticulo(articulo);
     });
     return { tarjeta, etiqueta, articulo };
@@ -2482,13 +2856,13 @@ k.scene("tienda", () => {
   }
   actualizarTarjetas();
 
-  crearBoton("Volver (0)", 240, 340, 160, () => k.go("acuario"));
-  k.onKeyPress("0", () => k.go("acuario"));
-  k.onKeyPress("escape", () => k.go("acuario"));
+  crearBoton("Volver (0)", 240, 340, 160, () => irA("acuario"));
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
 });
 
 // ===== 10. ESCENA DE DESPEDIDA =====
-k.scene("despedida", () => {
+escena("despedida", () => {
   detenerMusicaMinijuegos();
   k.add([k.sprite(spriteAjolote(), { anim: "triste" }), k.pos(240, 110), k.anchor("center"), k.scale(ETAPAS[etapaActual()].escala * 1.4)]);
   k.add([k.text(nombreAjolote() + " se enfermó...", { size: 26 }), k.pos(240, 190), k.anchor("center")]);
@@ -2507,7 +2881,7 @@ k.scene("despedida", () => {
 
   function reiniciar() {
     reiniciarNecesidades();
-    k.go("inicio");
+    irA("inicio");
   }
   k.onKeyPress("space", reiniciar);
   k.onMousePress(reiniciar);
@@ -2515,6 +2889,7 @@ k.scene("despedida", () => {
 
 // ===== 11. ARRANCAR EL JUEGO =====
 // k.go() nos lleva a una escena, como abrir la puerta de un cuarto.
+// (Durante el juego usamos irA(), que además hace el fundido.)
 k.go("inicio");
 
 // ===== 12. AUDIO DE COMER (incrustado) =====

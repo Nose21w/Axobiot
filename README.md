@@ -47,6 +47,19 @@ para girar el celular.
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
 
+## Animaciones y día/noche
+
+- **El ajolote está vivo**: parpadea, suelta burbujitas por la boca y nada más rápido de noche.
+- **La pecera está viva**: rayos de luz, plantas que se mecen, piedritas en la arena,
+  partículas flotando y una superficie que ondula.
+- **Día y noche con la hora real**: al atardecer el agua se pone naranja y de noche se oscurece,
+  entra luz de luna y brilla el plancton. (Dato real: los ajolotes son más activos de noche.)
+  Para probar, pon una hora en `HORA_DE_PRUEBA` en `main.js` (22 = noche, 18.5 = atardecer)
+  y regrésalo a `null` antes de entregar.
+- **Todo responde**: los botones y tarjetas se apachurran, las monedas giran, brillan, rebotan y
+  vuelan al contador, las manchas se limpian en un estallido de burbujas, las barras se mueven
+  suave y parpadean en rojo si están bajas, y las pantallas cambian con un fundido.
+
 ## Comer
 
 Al comer suena un audio de 1.5 s y la comida se va achicando en
