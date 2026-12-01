@@ -24,6 +24,26 @@
 */
 
 // ===== 1. CONFIGURACIÓN DEL JUEGO =====
+// El juego "piensa" en 480 x 360 (formato 4:3). La pantalla del tamagotchi
+// es 800 x 600, que es EXACTAMENTE el mismo formato (4:3): ahí se ve
+// a pantalla completa, sin barras, todo 1.67 veces más grande.
+// En pantallas de otro formato (16:9, celular...) se agregan barras a los lados.
+
+// ⚡ OPTIMIZACIÓN: RESOLUCIÓN INTERNA
+// Pintar millones de píxeles es lo más pesado para la tarjeta de video.
+// Los celulares tienen pantallas "densas" (2 o 3 píxeles reales por cada punto):
+// ahí NO pintamos a 3x, sino a lo que haga falta para que el juego mida
+// como máximo 800 de ancho (la resolución del tamagotchi). Se ve igual de nítido.
+// ⚠️ Nunca bajamos de 1 (el tamaño real de la pantalla): con menos,
+// KAPLAY dibuja las letras tan chiquitas que se rompen.
+const ANCHO_MAXIMO_DIBUJO = 800; // la resolución nativa del tamagotchi
+function calcularDensidadDePixeles() {
+  const densidadPantalla = window.devicePixelRatio || 1;
+  // Qué tan ancha se ve el área del juego (4:3) en esta pantalla
+  const anchoDelJuego = Math.min(window.innerWidth, window.innerHeight * 4 / 3) || 480;
+  return Math.max(1, Math.min(densidadPantalla, ANCHO_MAXIMO_DIBUJO / anchoDelJuego));
+}
+
 // kaplay() enciende el motor del juego.
 const k = kaplay({
   // ⚡ OPTIMIZACIÓN: global: false evita llenar el navegador de variables sueltas.
@@ -33,6 +53,10 @@ const k = kaplay({
   letterbox: true,     // se adapta a cualquier pantalla sin deformarse
   crisp: true,         // pixel art nítido, sin verse borroso
   background: [24, 32, 48],
+  pixelDensity: calcularDensidadDePixeles(), // ver arriba
+  // ⚡ OPTIMIZACIÓN: máximo 60 cuadros por segundo. En pantallas de 120 o 144 Hz
+  // no tiene caso trabajar el doble: a la vista se ve igual.
+  maxFPS: 60,
 
   // Una COLISIÓN es cuando dos objetos se tocan, como dos carritos chocones.
   // ⚡ OPTIMIZACIÓN: "sap" revisa los objetos de izquierda a derecha.
@@ -43,7 +67,50 @@ const k = kaplay({
   narrowPhaseCollisionAlgorithm: "box",
 });
 
-// ===== 1b. DESPERTAR EL AUDIO =====
+// Al agrandar el dibujo, que se vean píxeles nítidos (no borrosos)
+k.canvas.style.imageRendering = "pixelated";
+
+// ===== 1b. MODO LIGERO (para dispositivos lentos) =====
+// "auto": el juego se mide solo; si va lento (menos de 40 cuadros por segundo)
+//         apaga los adornos (rayos de luz, partículas, ondas del agua...).
+// true:   siempre ligero.   false: siempre con todos los efectos.
+const MODO_LIGERO = "auto";
+let modoLigero = MODO_LIGERO === true;
+
+if (MODO_LIGERO === "auto") vigilarVelocidad();
+function vigilarVelocidad() {
+  const MINIMO_FPS = 40;
+  let anterior = performance.now();
+  let suma = 0;
+  let cuadros = 0;
+  let vecesLento = 0;
+  function medir(ahora) {
+    const delta = ahora - anterior;
+    anterior = ahora;
+    // Ignoramos pausas largas (pestaña escondida, el juego cargando...)
+    if (!document.hidden && delta < 250) {
+      suma += delta;
+      cuadros++;
+    }
+    // Cada ~3 segundos revisamos el promedio
+    if (suma >= 3000) {
+      const fps = (1000 * cuadros) / suma;
+      vecesLento = fps < MINIMO_FPS ? vecesLento + 1 : 0;
+      suma = 0;
+      cuadros = 0;
+      // Dos revisiones seguidas lentas = este dispositivo necesita el modo ligero
+      if (vecesLento >= 2) {
+        modoLigero = true;
+        console.info("Axobiot: modo ligero activado (" + Math.round(fps) + " FPS).");
+        return; // ya no hace falta seguir midiendo
+      }
+    }
+    requestAnimationFrame(medir);
+  }
+  requestAnimationFrame(medir);
+}
+
+// ===== 1c. DESPERTAR EL AUDIO =====
 // Los navegadores no dejan sonar nada hasta que el jugador toca la pantalla,
 // da click o presiona una tecla: el audio empieza "dormido" (suspended).
 // KAPLAY solo lo despierta para la música en streaming (loadMusic),
@@ -339,10 +406,17 @@ guardarPartida();
 
 // Cada segundo ponemos todo al día y guardamos, en cualquier escena.
 // setInterval es un reloj del navegador, independiente de KAPLAY.
+// ⚡ OPTIMIZACIÓN: guardamos cada 5 segundos (no cada segundo): menos escrituras
+// en la memoria del dispositivo. Igual se guarda al cerrar y al comprar/jugar.
+let segundosSinGuardar = 0;
 setInterval(() => {
   ponerAlDia();
   revisarLogros();
-  guardarPartida();
+  segundosSinGuardar++;
+  if (segundosSinGuardar >= 5) {
+    segundosSinGuardar = 0;
+    guardarPartida();
+  }
 }, 1000);
 // Si apagan la pantalla o cierran el juego, guardamos justo antes
 document.addEventListener("visibilitychange", guardarPartida);
@@ -1014,6 +1088,23 @@ const crearMoneda = (x, y) => [
 ];
 const POS_DESTELLO = k.vec2(6, -7);
 
+// ⚡ OPTIMIZACIÓN: TEXTOS QUE SE DIBUJAN EN CADA CUADRO
+// k.drawText() acomoda el texto letra por letra CADA vez (60 veces por segundo).
+// textoRapido() lo acomoda solo cuando el texto CAMBIA (por ejemplo el reloj,
+// una vez por segundo) y el resto del tiempo reusa el que ya tenía.
+// "id" es un nombre único para cada texto de la pantalla.
+const textosGuardados = new Map();
+function textoRapido(id, opciones) {
+  const c = opciones.color;
+  const clave = opciones.text + "|" + opciones.size + "|" + (c ? c.r + "," + c.g + "," + c.b : "") + "|" + (opciones.anchor || "");
+  let guardado = textosGuardados.get(id);
+  if (!guardado || guardado.clave !== clave) {
+    guardado = { clave, formateado: k.formatText(opciones) };
+    textosGuardados.set(id, guardado);
+  }
+  k.drawFormattedText(guardado.formateado);
+}
+
 // Burbujita que sube moviéndose de lado y revienta al llegar arriba.
 // "empuje" le da un empujón inicial (para que salgan disparadas al limpiar).
 const crearBurbujita = (x, y, tam = 2.5, empuje = k.vec2(0, 0)) => [
@@ -1206,7 +1297,7 @@ escena("inicio", () => {
     k.z(-1),
     {
       draw() {
-        for (const b of burbujasFondo) {
+        for (const b of modoLigero ? burbujasFondo.slice(0, 6) : burbujasFondo) {
           posBurbujaFondo.x = b.x + Math.sin(k.time() * 1.5 + b.fase) * 6;
           posBurbujaFondo.y = 370 - ((k.time() * b.vel + b.fase * 40) % 390);
           k.drawCircle({ pos: posBurbujaFondo, radius: b.radio, color: colorBurbujaFondo, opacity: 0.35 });
@@ -1439,6 +1530,7 @@ escena("acuario", () => {
   const rayoDia = k.rgb(255, 250, 215);
   const rayoNoche = k.rgb(170, 195, 255);
   const FRANJAS_AGUA = 8;
+  const colores = { clave: null, franjas: [], rayo: null, mota: null }; // colores ya calculados
 
   // Números "al azar" que siempre salen iguales (semilla fija),
   // así las piedritas no cambian de lugar cada vez que entras.
@@ -1447,9 +1539,11 @@ escena("acuario", () => {
     semilla = (semilla * 16807) % 2147483647;
     return a + (b - a) * (semilla / 2147483647);
   };
+  // ⚡ Las piedritas y partículas son cuadritos (pixel art): los círculos
+  // y las esquinas redondas cuestan mucho más de dibujar.
   const piedritas = Array.from({ length: 28 }, () => ({
     pos: k.vec2(azarFijo(PECERA.izq + 6, PECERA.der - 6), azarFijo(ARENA_Y + 4, PECERA.abajo - 4)),
-    radio: azarFijo(1.2, 3),
+    tam: Math.round(azarFijo(2, 5)),
     color: azarFijo(0, 1) < 0.5 ? colorArenaOscura : colorArenaClara,
   }));
   const plantas = [60, 160, 350, 440].map((x, i) => ({
@@ -1481,19 +1575,31 @@ escena("acuario", () => {
         const noche = factorNoche();
         const atardecer = factorAtardecer();
 
+        // ⚡ Los colores según la hora cambian muy despacio: los calculamos
+        // solo cuando la hora cambia, no 60 veces por segundo.
+        const franjas = modoLigero ? 4 : FRANJAS_AGUA;
+        const claveColores = noche.toFixed(3) + "|" + franjas;
+        if (claveColores !== colores.clave) {
+          const arriba = aguaDia[0].lerp(aguaNoche[0], noche);
+          const abajo = aguaDia[1].lerp(aguaNoche[1], noche);
+          colores.clave = claveColores;
+          colores.franjas = Array.from({ length: franjas }, (_, i) => arriba.lerp(abajo, i / (franjas - 1)));
+          colores.rayo = rayoDia.lerp(rayoNoche, noche);
+          colores.mota = colorBlanco.lerp(colorPlancton, noche);
+        }
+
         // 1. Agua en franjas: más clara arriba (entra la luz) y más oscura abajo
-        const arriba = aguaDia[0].lerp(aguaNoche[0], noche);
-        const abajo = aguaDia[1].lerp(aguaNoche[1], noche);
-        const altoFranja = ALTO_AGUA / FRANJAS_AGUA;
-        for (let i = 0; i < FRANJAS_AGUA; i++) {
+        const altoFranja = ALTO_AGUA / franjas;
+        for (let i = 0; i < franjas; i++) {
           posTemporal.x = PECERA.izq;
           posTemporal.y = PECERA.arriba + i * altoFranja;
-          k.drawRect({ pos: posTemporal, width: ANCHO_PECERA, height: altoFranja + 1, color: arriba.lerp(abajo, i / (FRANJAS_AGUA - 1)) });
+          k.drawRect({ pos: posTemporal, width: ANCHO_PECERA, height: altoFranja + 1, color: colores.franjas[i] });
         }
 
         // 2. Rayos de luz (de sol o de luna) que se mueven despacito
-        const colorRayo = rayoDia.lerp(rayoNoche, noche);
-        for (const rayo of rayos) {
+        // (En modo ligero nos los saltamos: son grandes y transparentes, lo más pesado)
+        const colorRayo = colores.rayo;
+        for (const rayo of modoLigero ? [] : rayos) {
           posTemporal.x = rayo.x + Math.sin(t * 0.3 + rayo.fase) * 12;
           posTemporal.y = PECERA.arriba;
           const brillo = (0.06 + 0.035 * Math.sin(t * 0.7 + rayo.fase)) * (1 - 0.35 * noche);
@@ -1502,19 +1608,20 @@ escena("acuario", () => {
 
         // 3. Plantas que se mecen: cada pedacito se mueve un poco más que el de abajo
         for (const planta of plantas) {
-          const altoPedazo = planta.alto / planta.segmentos;
-          for (let p = 0; p < planta.segmentos; p++) {
+          const segmentos = modoLigero ? 3 : planta.segmentos;
+          const altoPedazo = planta.alto / segmentos;
+          for (let p = 0; p < segmentos; p++) {
             const ancho = 11 - p * 0.9;
             posTemporal.x = planta.x + Math.sin(t * 1.3 + planta.fase + p * 0.45) * p * 1.2 - ancho / 2;
             posTemporal.y = ARENA_Y - (p + 1) * altoPedazo;
-            k.drawRect({ pos: posTemporal, width: ancho, height: altoPedazo + 1, color: p % 2 ? colorPlanta2 : colorPlanta, radius: 3 });
+            k.drawRect({ pos: posTemporal, width: ancho, height: altoPedazo + 1, color: p % 2 ? colorPlanta2 : colorPlanta });
           }
         }
 
         // 4. Arena con piedritas
         k.drawRect({ pos: posArena, width: ANCHO_PECERA, height: PECERA.abajo - ARENA_Y, color: colorArena });
         for (const piedra of piedritas) {
-          k.drawCircle({ pos: piedra.pos, radius: piedra.radio, color: piedra.color });
+          k.drawRect({ pos: piedra.pos, width: piedra.tam, height: piedra.tam, color: piedra.color });
         }
         for (const deco of decoraciones) {
           k.drawSprite({ sprite: deco.sprite, pos: deco.pos, anchor: "bot", scale: ESCALA_3 });
@@ -1528,13 +1635,14 @@ escena("acuario", () => {
         }
 
         // 6. Partículas flotando. De noche se vuelven plancton que brilla.
-        const colorMota = colorBlanco.lerp(colorPlancton, noche);
-        for (const mota of motas) {
+        const colorMota = colores.mota;
+        for (const mota of modoLigero ? [] : motas) {
           posTemporal.x = mota.x + Math.sin(t * 0.4 + mota.fase) * 10;
           posTemporal.y = ARENA_Y - ((ARENA_Y - mota.y + t * mota.vel) % ALTO_AGUA);
           const brilloNoche = 0.35 + 0.45 * Math.max(0, Math.sin(t * 1.8 + mota.fase));
           const opacidad = 0.22 * (1 - noche) + brilloNoche * noche;
-          k.drawCircle({ pos: posTemporal, radius: mota.radio + noche * 0.8, color: colorMota, opacity: opacidad });
+          const tamMota = mota.radio * 2 + noche * 1.5;
+          k.drawRect({ pos: posTemporal, width: tamMota, height: tamMota, color: colorMota, opacity: opacidad });
         }
 
         // 7. Tinte de la hora: naranja al atardecer, azul oscuro de noche
@@ -1546,10 +1654,10 @@ escena("acuario", () => {
         }
 
         // 8. Superficie del agua: una línea brillante que ondula
-        for (let x = 0; x < ANCHO_PECERA; x += 6) {
+        for (let x = 0; x < (modoLigero ? 0 : ANCHO_PECERA); x += 8) {
           posTemporal.x = PECERA.izq + x;
           posTemporal.y = PECERA.arriba + 3 + Math.sin(t * 2.2 + x * 0.06) * 1.6;
-          k.drawRect({ pos: posTemporal, width: 6, height: 2, color: colorBlanco, opacity: 0.3 });
+          k.drawRect({ pos: posTemporal, width: 8, height: 2, color: colorBlanco, opacity: 0.3 });
         }
 
         // 9. Vidrio de la pecera con un reflejo
@@ -1629,7 +1737,7 @@ escena("acuario", () => {
     // --- Soltar una burbujita por la boca ---
     proximaBurbuja -= k.dt();
     if (proximaBurbuja <= 0) {
-      proximaBurbuja = k.rand(2.5, 5);
+      proximaBurbuja = modoLigero ? k.rand(6, 9) : k.rand(2.5, 5);
       const lado = ajolote.flipX ? -1 : 1;
       k.add(crearBurbujita(
         ajolote.pos.x + lado * etapa.boca[0] * etapa.escala,
@@ -2108,7 +2216,7 @@ escena("acuario", () => {
           // Si está muy baja, parpadea en rojo y avisa con "!"
           const bajo = valor < 25;
           const alerta = bajo && Math.sin(k.time() * 8) > 0;
-          k.drawText({ text: barra.nombre + (bajo ? " !" : ""), pos: barra.posTexto, size: 13, color: bajo ? colorAlerta : COLOR_TEXTO });
+          textoRapido("barra-" + barra.nombre, { text: barra.nombre + (bajo ? " !" : ""), pos: barra.posTexto, size: 13, color: bajo ? colorAlerta : COLOR_TEXTO });
           k.drawRect({ pos: barra.posBarra, width: ANCHO_BARRA, height: 10, color: colorFondoBarra, radius: 3 });
           k.drawRect({ pos: barra.posBarra, width: Math.max(0, ANCHO_BARRA * barra.mostrado / 100), height: 10, color: alerta ? colorAlerta : barra.color, radius: 3 });
         }
@@ -2116,22 +2224,22 @@ escena("acuario", () => {
         popContador = Math.max(0, popContador - k.dt() * 4);
         const salto = 1 + popContador * 0.6;
         k.drawSprite({ sprite: "moneda", pos: posIconoMoneda, scale: ESCALA_2.scale(salto) });
-        k.drawText({ text: "x " + datosJuego.monedas, pos: posTextoMonedas, size: 13 * salto, color: COLOR_DORADO });
+        textoRapido("hud-monedas", { text: "x " + datosJuego.monedas, pos: posTextoMonedas, size: 13 * salto, color: COLOR_DORADO });
         // Cuenta regresiva para la siguiente moneda
         const faltan = (segundosDeEspera() - datosJuego.segundosMoneda) / VELOCIDAD_DEL_TIEMPO;
-        k.drawText({ text: "Próxima moneda: " + formatoReloj(faltan), pos: posTextoReloj, size: 13, color: COLOR_TEXTO });
-        k.drawText({
+        textoRapido("hud-reloj", { text: "Próxima moneda: " + formatoReloj(faltan), pos: posTextoReloj, size: 13, color: COLOR_TEXTO });
+        textoRapido("hud-saludos", {
           text: "Saludos: " + datosJuego.saludosParaMoneda + "/" + SALUDOS_PARA_ACELERAR,
           pos: posTextoSaludos, size: 13,
           color: datosJuego.saludosParaMoneda >= SALUDOS_PARA_ACELERAR ? COLOR_DORADO : COLOR_TEXTO,
         });
         // Contador de días
-        k.drawText({ text: "Día " + diasVivo(), pos: posTextoDia, size: 13, color: COLOR_DORADO });
+        textoRapido("hud-dia", { text: "Día " + diasVivo(), pos: posTextoDia, size: 13, color: COLOR_DORADO });
         // Nombre y etapa (esquina de la pecera). Te dice cuánto le falta para crecer.
         const horas = horasParaCrecer();
         const etiqueta = nombreAjolote() + " · " + etapa.nombre + (horas === null ? "" : "  (crece en " + horas + " h bien cuidado)");
         k.drawRect({ pos: posEtiqueta, width: etiqueta.length * 6.6 + 12, height: 18, color: colorEtiqueta, opacity: 0.55, radius: 5 });
-        k.drawText({ text: etiqueta, pos: posTextoEtiqueta, size: 11, color: COLOR_TEXTO });
+        textoRapido("hud-etiqueta", { text: etiqueta, pos: posTextoEtiqueta, size: 11, color: COLOR_TEXTO });
       },
     },
   ]);
@@ -2252,7 +2360,8 @@ escena("jugar", () => {
     // Cara feliz un ratito después de comer
     tiempoCaraFeliz = Math.max(0, tiempoCaraFeliz - k.dt());
     const cara = tiempoCaraFeliz > 0 ? "feliz" : "nadar";
-    if (jugador.getCurAnim()?.name !== cara) jugador.play(cara);
+    const animacion = jugador.getCurAnim();
+    if (!animacion || animacion.name !== cara) jugador.play(cara);
   });
 
   // --- Cosas que caen ---
@@ -2304,8 +2413,8 @@ escena("jugar", () => {
     k.z(100),
     {
       draw() {
-        k.drawText({ text: "Bocados: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
-        k.drawText({ text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
+        textoRapido("atrapa-puntos", { text: "Bocados: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
+        textoRapido("atrapa-tiempo", { text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
         for (let i = 0; i < vidas; i++) {
           posCorazon.x = 400 + i * 24;
           k.drawSprite({ sprite: "corazon", pos: posCorazon, scale: ESCALA_3 });
@@ -2372,22 +2481,20 @@ escena("limpiar", () => {
   const lugares = TECLAS.map((tecla, i) => ({
     tecla,
     pos: k.vec2(120 + (i % 3) * 120, 100 + Math.floor(i / 3) * 80),
+    posNumero: k.vec2(146 + (i % 3) * 120, 118 + Math.floor(i / 3) * 80), // su numerito
     cosa: null, // lo que está saliendo ahí (o null si está vacío)
   }));
 
   // Dibujamos los 9 lugares como círculos de agua con su número
   const colorLugar = k.rgb(90, 150, 140);
   const colorNumero = k.rgb(150, 200, 190);
-  const posNumero = k.vec2(0, 0);
   k.add([
     k.z(0),
     {
       draw() {
         for (const lugar of lugares) {
           k.drawCircle({ pos: lugar.pos, radius: 34, color: colorLugar, opacity: 0.6 });
-          posNumero.x = lugar.pos.x + 26;
-          posNumero.y = lugar.pos.y + 18;
-          k.drawText({ text: lugar.tecla, pos: posNumero, size: 12, color: colorNumero, anchor: "center" });
+          textoRapido("limpia-num-" + lugar.tecla, { text: lugar.tecla, pos: lugar.posNumero, size: 12, color: colorNumero, anchor: "center" });
         }
       },
     },
@@ -2469,8 +2576,8 @@ escena("limpiar", () => {
     k.z(100),
     {
       draw() {
-        k.drawText({ text: "Basura: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
-        k.drawText({ text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
+        textoRapido("limpia-puntos", { text: "Basura: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
+        textoRapido("limpia-tiempo", { text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
         for (let i = 0; i < vidas; i++) {
           posCorazon.x = 400 + i * 24;
           k.drawSprite({ sprite: "corazon", pos: posCorazon, scale: ESCALA_3 });
@@ -2629,8 +2736,8 @@ escena("memorama", () => {
     k.z(100),
     {
       draw() {
-        k.drawText({ text: "Movimientos: " + movimientos, pos: posMovs, size: 16, color: COLOR_TEXTO });
-        k.drawText({ text: "Parejas: " + parejas + "/" + PAREJAS_MEMORAMA, pos: posParejas, size: 16, color: COLOR_TEXTO });
+        textoRapido("memo-movs", { text: "Movimientos: " + movimientos, pos: posMovs, size: 16, color: COLOR_TEXTO });
+        textoRapido("memo-parejas", { text: "Parejas: " + parejas + "/" + PAREJAS_MEMORAMA, pos: posParejas, size: 16, color: COLOR_TEXTO });
         if (usaTeclado && tarjetas[seleccion].exists()) {
           const t = tarjetas[seleccion];
           k.drawRect({
@@ -2817,6 +2924,7 @@ escena("tienda", () => {
     }
     actualizarTarjetas();
     revisarLogros();
+    guardarPartida(); // las compras se guardan al instante
   }
 
   // --- Tarjetas de los artículos (2 filas de 3) ---

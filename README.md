@@ -47,6 +47,20 @@ para girar el celular.
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
 
+## Resolución y rendimiento
+
+- El juego "piensa" en 480 x 360 (4:3). La pantalla del tamagotchi, **800 x 600**, es el mismo
+  formato: se ve a pantalla completa, sin barras, dibujado píxel por píxel.
+- En pantallas de otro formato (16:9, celular, ventanas) se acomoda solo con barras a los lados.
+- En celulares con pantalla densa no se dibuja a 3x, sino a lo necesario para ~800 de ancho.
+- Máximo 60 cuadros por segundo (en pantallas de 120/144 Hz no trabaja de más).
+- **Modo ligero automático**: si el dispositivo va a menos de 40 FPS, el juego apaga los adornos
+  (rayos de luz, partículas, ondas del agua). Se cambia en `MODO_LIGERO` en `main.js`
+  (`"auto"`, `true` = siempre ligero, `false` = siempre completo).
+- Los textos que cambian poco se preparan una sola vez (`textoRapido`), y la partida se guarda
+  cada 5 segundos y al cerrar.
+- Si el navegador no tiene WebGL, `index.html` muestra un aviso en vez de una pantalla en blanco.
+
 ## Animaciones y día/noche
 
 - **El ajolote está vivo**: parpadea, suelta burbujitas por la boca y nada más rápido de noche.

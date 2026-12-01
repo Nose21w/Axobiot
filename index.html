@@ -32,7 +32,25 @@
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
     }
-    canvas { display: block; }
+    canvas { display: block; image-rendering: pixelated; }
+
+    /* Aviso si el dispositivo no puede correr juegos (sin WebGL) */
+    #sinWebgl {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 16px;
+      background: #181f30;
+      color: #ffadc6;
+      font: bold 20px system-ui, sans-serif;
+      text-align: center;
+    }
+    #sinWebgl[hidden] { display: none; }
+    #sinWebgl small { color: #c8d4e6; font-weight: normal; font-size: 15px; max-width: 32em; }
 
     /* Aviso de "gira tu celular": solo en pantallas táctiles en vertical */
     #girar {
@@ -71,6 +89,24 @@
     <div class="celular"></div>
     <div>Gira tu celular<br>para cuidar a tu ajolote</div>
   </div>
+
+  <div id="sinWebgl" hidden>
+    <div>Este dispositivo no puede mostrar el juego</div>
+    <small>Axobiot necesita WebGL. Prueba con otro navegador (Chrome, Firefox, Edge o Safari)
+      o activa la "aceleración por hardware" en la configuración del navegador.</small>
+  </div>
+  <script>
+    // Revisamos si el navegador tiene WebGL (lo que KAPLAY usa para dibujar)
+    (function () {
+      var tiene = false;
+      try {
+        var prueba = document.createElement("canvas");
+        tiene = !!(window.WebGLRenderingContext &&
+          (prueba.getContext("webgl") || prueba.getContext("experimental-webgl")));
+      } catch (error) {}
+      if (!tiene) document.getElementById("sinWebgl").hidden = false;
+    })();
+  </script>
 
   <!-- Motor del juego: KAPLAY v4000 (copia local, funciona sin internet) -->
   <script src="lib/kaplay.js"></script>
