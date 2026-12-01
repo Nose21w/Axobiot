@@ -47,6 +47,11 @@ para girar el celular.
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
 
+  Todos tienen fondo submarino animado (lago, canal de Xochimilco con chinampa y trajinera,
+  y agua profunda), cuenta regresiva "3, 2, 1, ¡Ya!", marcador con barra de tiempo que se
+  pone roja al final, chapuzones al atrapar o sacar algo, y un premio con 1 a 3 estrellas
+  (y confeti si haces récord).
+
 ## Resolución y rendimiento
 
 - El alto del juego es siempre 360 y el **ancho se adapta a la forma de la pantalla**

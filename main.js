@@ -710,6 +710,28 @@ const dibujoTrofeo = [
   "..QQQQQ..",
 ];
 
+// --- Estrella (calificación de los minijuegos) ---
+const dibujoEstrella = [
+  "....O....",
+  "...OOO...",
+  "OOOOWOOOO",
+  ".OOOOOOO.",
+  "..OOOOO..",
+  ".OOOQOOO.",
+  ".OQ...QO.",
+  "Q.......Q",
+];
+
+// --- Trajinera: las lanchas de colores de Xochimilco ---
+const dibujoTrajinera = [
+  "..ZZZZYYYYBBBBGGGGHHHH..",
+  "..Z..................H..",
+  "..Z..................H..",
+  "MMMMMMMMMMMMMMMMMMMMMMMM",
+  ".MCCCCCCCCCCCCCCCCCCCCM.",
+  "..MMMMMMMMMMMMMMMMMMMM..",
+];
+
 // --- Decoraciones de la pecera ---
 const dibujoTronco = [
   "......G.........",
@@ -844,6 +866,7 @@ for (const color of COLORES_AJOLOTE) {
 const dibujosSimples = {
   lombriz: dibujoLombriz, gusanoSangre: dibujoGusanoSangre, artemia: dibujoArtemia,
   mancha: dibujoMancha, basura: dibujoBasura, miga: dibujoMiga, trofeo: dibujoTrofeo,
+  estrella: dibujoEstrella, trajinera: dibujoTrajinera,
   corazon: dibujoCorazon, moneda: dibujoMoneda,
   fiesta: dibujoFiesta, copa: dibujoCopa, corona: dibujoCorona,
   tronco: dibujoTronco, cofre: dibujoCofre, castillo: dibujoCastillo,
@@ -2309,33 +2332,336 @@ escena("acuario", () => {
   });
 });
 
-// ===== 8a. PREMIO DE LOS MINIJUEGOS =====
-// Todos los minijuegos terminan igual: dan monedas, suben el ánimo,
-// bajan la comida y muestran un panel. Por eso es UNA sola función.
-function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord }) {
+// ===== 8a. ADORNOS DE LOS MINIJUEGOS =====
+// Piezas que comparten los 3 minijuegos: fondo, marcador, cuenta regresiva,
+// chapuzones, destello rojo y la pantalla de premio.
+// (Los minijuegos están diseñados de 480 de ancho y centrados con la cámara;
+//  "IZQ_PANTALLA" es dónde empieza la pantalla de verdad si es más ancha.)
+const IZQ_PANTALLA = 240 - CENTRO_X;
+
+// --- Temas de fondo (colores de cada lugar) ---
+const TEMAS_FONDO = {
+  // Lago claro (Atrapa la comida)
+  lago: {
+    arriba: k.rgb(95, 180, 220), abajo: k.rgb(38, 108, 165),
+    arena: k.rgb(222, 196, 140), arenaOscura: k.rgb(196, 168, 112), arenaClara: k.rgb(240, 222, 178),
+    planta: k.rgb(70, 160, 90), planta2: k.rgb(90, 185, 105), rayo: k.rgb(255, 250, 215),
+  },
+  // Canal de Xochimilco: agua verdosa y fondo de lodo (Limpia el canal)
+  canal: {
+    arriba: k.rgb(80, 145, 128), abajo: k.rgb(30, 80, 72),
+    arena: k.rgb(112, 92, 64), arenaOscura: k.rgb(90, 72, 48), arenaClara: k.rgb(140, 118, 84),
+    planta: k.rgb(58, 128, 68), planta2: k.rgb(80, 150, 80), rayo: k.rgb(230, 255, 215),
+  },
+  // Agua profunda y tranquila (Memorama)
+  profundo: {
+    arriba: k.rgb(56, 78, 150), abajo: k.rgb(20, 26, 66),
+    arena: k.rgb(120, 110, 150), arenaOscura: k.rgb(96, 86, 126), arenaClara: k.rgb(150, 140, 180),
+    planta: k.rgb(80, 110, 170), planta2: k.rgb(100, 135, 200), rayo: k.rgb(190, 210, 255),
+  },
+};
+
+// Fondo submarino animado, a todo lo ancho de la pantalla.
+// "extra" es una función para dibujar cosas propias del tema (ej. la trajinera).
+function fondoMinijuego(nombreTema, { aguaArriba = 40, arenaY = 302, extra = null } = {}) {
+  const tema = TEMAS_FONDO[nombreTema];
+  const izq = IZQ_PANTALLA;
+  const altoAgua = arenaY - aguaArriba;
+  const FRANJAS = 6;
+  const colorFranjas = Array.from({ length: FRANJAS }, (_, i) => tema.arriba.lerp(tema.abajo, i / (FRANJAS - 1)));
+  const blanco = k.rgb(255, 255, 255);
+  const pos = k.vec2(0, 0);
+  // Números al azar que siempre salen iguales (las piedritas no cambian de lugar)
+  let semilla = 11;
+  const azar = (a, b) => {
+    semilla = (semilla * 16807) % 2147483647;
+    return a + (b - a) * (semilla / 2147483647);
+  };
+  const piedritas = Array.from({ length: 30 }, () => ({
+    x: azar(izq, izq + ANCHO_JUEGO), y: azar(arenaY + 4, 356), tam: Math.round(azar(2, 5)),
+    clara: azar(0, 1) < 0.5,
+  }));
+  // Plantas solo en las orillas, para que no estorben al jugar
+  const plantas = [izq + 10, izq + 26, 240 + CENTRO_X - 26, 240 + CENTRO_X - 12].map((x, i) => ({
+    x, alto: 40 + (i % 2) * 18, fase: i * 1.3,
+  }));
+  const burbujas = Array.from({ length: 7 }, (_, i) => ({
+    x: izq + (i + 0.5) * (ANCHO_JUEGO / 7), vel: 25 + (i * 13) % 20, fase: i * 1.7,
+  }));
+  const rayos = [{ x: 90, ancho: 34, fase: 0 }, { x: 230, ancho: 48, fase: 2 }, { x: 370, ancho: 28, fase: 4 }];
+
+  return k.add([
+    k.z(-1),
+    {
+      draw() {
+        const t = k.time();
+        // Agua en franjas (más clara arriba)
+        const altoFranja = altoAgua / FRANJAS;
+        for (let i = 0; i < FRANJAS; i++) {
+          pos.x = izq;
+          pos.y = aguaArriba + i * altoFranja;
+          k.drawRect({ pos, width: ANCHO_JUEGO, height: altoFranja + 1, color: colorFranjas[i] });
+        }
+        // Rayos de luz
+        if (!modoLigero) {
+          for (const rayo of rayos) {
+            pos.x = rayo.x + Math.sin(t * 0.3 + rayo.fase) * 14;
+            pos.y = aguaArriba;
+            k.drawRect({ pos, width: rayo.ancho, height: altoAgua, angle: 12, color: tema.rayo, opacity: 0.05 + 0.03 * Math.sin(t * 0.7 + rayo.fase) });
+          }
+        }
+        // Plantas que se mecen
+        for (const planta of plantas) {
+          const pedazos = modoLigero ? 3 : 6;
+          const altoPedazo = planta.alto / pedazos;
+          for (let p = 0; p < pedazos; p++) {
+            const ancho = 9 - p * 0.9;
+            pos.x = planta.x + Math.sin(t * 1.3 + planta.fase + p * 0.5) * p * 1.3 - ancho / 2;
+            pos.y = arenaY - (p + 1) * altoPedazo;
+            k.drawRect({ pos, width: ancho, height: altoPedazo + 1, color: p % 2 ? tema.planta2 : tema.planta });
+          }
+        }
+        // Arena con piedritas
+        pos.x = izq;
+        pos.y = arenaY;
+        k.drawRect({ pos, width: ANCHO_JUEGO, height: 360 - arenaY, color: tema.arena });
+        for (const piedra of piedritas) {
+          pos.x = piedra.x;
+          pos.y = piedra.y;
+          k.drawRect({ pos, width: piedra.tam, height: piedra.tam, color: piedra.clara ? tema.arenaClara : tema.arenaOscura });
+        }
+        // Burbujas que suben
+        for (const b of modoLigero ? burbujas.slice(0, 3) : burbujas) {
+          pos.x = b.x + Math.sin(t * 2 + b.fase) * 5;
+          pos.y = arenaY - ((t * b.vel + b.fase * 30) % altoAgua);
+          k.drawCircle({ pos, radius: 3, color: blanco, opacity: 0.35 });
+        }
+        // Superficie que ondula
+        if (!modoLigero) {
+          for (let x = 0; x < ANCHO_JUEGO; x += 10) {
+            pos.x = izq + x;
+            pos.y = aguaArriba + 2 + Math.sin(t * 2.2 + x * 0.05) * 1.5;
+            k.drawRect({ pos, width: 10, height: 2, color: blanco, opacity: 0.25 });
+          }
+        }
+        if (extra) extra(t);
+      },
+    },
+  ]);
+}
+
+// --- Marcador de arriba: puntos con ícono, barra de tiempo y vidas ---
+function crearMarcador({ icono, puntos, tiempo = null, tiempoTotal = 1, vidas = null, vidasMax = 0, extra = null }) {
+  const colorPanel = k.rgb(10, 20, 36);
+  const colorBarra = k.rgb(90, 210, 255);
+  const colorUrgente = k.rgb(255, 90, 90);
+  const colorFondoBarra = k.rgb(40, 55, 80);
+  const colorVidaPerdida = k.rgb(70, 70, 85);
+  const posPanel = k.vec2(IZQ_PANTALLA, 0);
+  const posIcono = k.vec2(24, 18);
+  const posPuntos = k.vec2(44, 18);
+  const posBarra = k.vec2(150, 12);
+  const posBarraLlena = k.vec2(150, 12);
+  const posSegundos = k.vec2(306, 18);
+  const posCorazon = k.vec2(0, 18);
+  const ANCHO_TIEMPO = 148;
+  let ultimosPuntos = puntos();
+  let ultimasVidas = vidas ? vidas() : 0;
+  let salto = 0;
+
+  return k.add([
+    k.z(100),
+    {
+      update() {
+        // El número "salta" cada vez que cambia
+        const ahora = puntos();
+        if (ahora !== ultimosPuntos) {
+          ultimosPuntos = ahora;
+          salto = 1;
+        }
+        salto = Math.max(0, salto - k.dt() * 4);
+        // Si perdiste una vida, ese corazón se cae
+        if (vidas) {
+          const v = vidas();
+          for (let i = v; i < ultimasVidas; i++) caerCorazon(410 + i * 26, 18);
+          ultimasVidas = v;
+        }
+      },
+      draw() {
+        k.drawRect({ pos: posPanel, width: ANCHO_JUEGO, height: 36, color: colorPanel, opacity: 0.78 });
+        k.drawSprite({ sprite: icono, pos: posIcono, anchor: "center", scale: ESCALA_2.scale(1 + salto * 0.6) });
+        textoRapido("marcador-puntos", { text: String(ultimosPuntos), pos: posPuntos, size: Math.round(18 * (1 + salto * 0.4)), color: salto > 0 ? COLOR_DORADO : COLOR_TEXTO, anchor: "left" });
+        // Barra de tiempo: se vacía; en los últimos 5 segundos se pone roja y late
+        if (tiempo) {
+          const quedan = Math.max(0, tiempo());
+          const urgente = quedan <= 5;
+          const latido = urgente ? 1 + Math.max(0, Math.sin(k.time() * 10)) * 0.25 : 1;
+          k.drawRect({ pos: posBarra, width: ANCHO_TIEMPO, height: 12, color: colorFondoBarra, radius: 6 });
+          posBarraLlena.y = 18 - 6 * latido;
+          k.drawRect({ pos: posBarraLlena, width: Math.max(0, ANCHO_TIEMPO * quedan / tiempoTotal), height: 12 * latido, color: urgente ? colorUrgente : colorBarra, radius: 6 });
+          textoRapido("marcador-tiempo", { text: Math.ceil(quedan) + " s", pos: posSegundos, size: 16, color: urgente ? colorUrgente : COLOR_TEXTO, anchor: "left" });
+        }
+        // Vidas: las que perdiste se ven grises
+        if (vidas) {
+          for (let i = 0; i < vidasMax; i++) {
+            posCorazon.x = 410 + i * 26;
+            const viva = i < vidas();
+            k.drawSprite({ sprite: "corazon", pos: posCorazon, anchor: "center", scale: ESCALA_3, color: viva ? undefined : colorVidaPerdida, opacity: viva ? 1 : 0.6 });
+          }
+        }
+        if (extra) extra();
+      },
+    },
+  ]);
+}
+
+// Un corazón que se cae girando y desaparece (al perder una vida)
+function caerCorazon(x, y) {
+  k.add([
+    k.sprite("corazon"), k.pos(x, y), k.anchor("center"), k.scale(3), k.rotate(0), k.opacity(1),
+    k.lifespan(0.8, { fade: 0.5 }), k.z(150),
+    {
+      velocidad: k.vec2(k.rand(-40, 40), -120),
+      update() {
+        this.velocidad = this.velocidad.add(0, 500 * k.dt());
+        this.pos = this.pos.add(this.velocidad.scale(k.dt()));
+        this.angle += 360 * k.dt();
+      },
+    },
+  ]);
+}
+
+// "3, 2, 1, ¡Ya!" en grande. Cuando sale "¡Ya!", llama a alTerminar().
+function cuentaRegresiva(alTerminar) {
+  const pasos = ["3", "2", "1", "¡Ya!"];
+  pasos.forEach((texto, i) => {
+    k.wait(i * 0.6, () => {
+      sonarClick();
+      const ultimo = i === pasos.length - 1;
+      const numero = k.add([
+        k.text(texto, { size: ultimo ? 56 : 72 }),
+        k.pos(240, 165),
+        k.anchor("center"),
+        k.color(ultimo ? COLOR_DORADO : COLOR_TEXTO),
+        k.scale(0),
+        k.opacity(1),
+        k.timer(),
+        k.lifespan(0.55, { fade: 0.25 }),
+        k.z(200),
+      ]);
+      numero.tween(0, 1, 0.3, (v) => { numero.scale = k.vec2(v); }, k.easings.easeOutBack);
+      if (ultimo) alTerminar();
+    });
+  });
+}
+
+// Chapuzón: un anillo que se abre y gotitas que saltan (del color que quieras)
+const COLOR_GOTA = k.rgb(210, 240, 255);
+function chapuzon(x, y, colores = [COLOR_GOTA]) {
+  k.add([
+    k.circle(8, { fill: false }), k.outline(2, COLOR_GOTA), k.pos(x, y), k.opacity(0.9), k.scale(1),
+    k.lifespan(0.35, { fade: 0.3 }), k.z(20),
+    { update() { this.scale = this.scale.add(6 * k.dt(), 6 * k.dt()); } },
+  ]);
+  const gotas = modoLigero ? 4 : 9;
+  for (let i = 0; i < gotas; i++) {
+    const angulo = -Math.PI * k.rand(0.15, 0.85); // hacia arriba
+    const rapidez = k.rand(80, 170);
+    k.add([
+      k.rect(3, 3), k.color(k.choose(colores)), k.pos(x, y), k.anchor("center"), k.opacity(1),
+      k.lifespan(0.5, { fade: 0.3 }), k.z(20),
+      {
+        velocidad: k.vec2(Math.cos(angulo) * rapidez, Math.sin(angulo) * rapidez),
+        update() {
+          this.velocidad = this.velocidad.add(0, 420 * k.dt());
+          this.pos = this.pos.add(this.velocidad.scale(k.dt()));
+        },
+      },
+    ]);
+  }
+}
+
+// Destello rojo en toda la pantalla (cuando algo sale mal)
+function destelloRojo() {
+  const destello = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(255, 40, 40), k.opacity(0.35), k.fixed(), k.z(180), k.timer()]);
+  destello.tween(0.35, 0, 0.3, (v) => { destello.opacity = v; }).onEnd(() => destello.destroy());
+}
+
+// Confeti de colores que cae (para los récords)
+const COLORES_CONFETI = ["#ff5c8a", "#ffd23f", "#4cc9f0", "#52b788", "#ff9a5c", "#c77dff"].map((c) => k.rgb(c));
+function lanzarConfeti() {
+  const piezas = modoLigero ? 20 : 45;
+  for (let i = 0; i < piezas; i++) {
+    k.add([
+      k.rect(4, 7), k.color(k.choose(COLORES_CONFETI)), k.pos(k.rand(IZQ_PANTALLA, IZQ_PANTALLA + ANCHO_JUEGO), k.rand(-60, -5)),
+      k.anchor("center"), k.rotate(k.rand(0, 360)), k.opacity(1), k.lifespan(3, { fade: 1 }), k.z(300),
+      {
+        caida: k.rand(60, 130), giro: k.rand(-300, 300), fase: k.rand(0, 6),
+        update() {
+          this.pos = this.pos.add(Math.sin(k.time() * 3 + this.fase) * 40 * k.dt(), this.caida * k.dt());
+          this.angle += this.giro * k.dt();
+        },
+      },
+    ]);
+  }
+}
+
+// --- Pantalla de premio (igual para todos los minijuegos) ---
+// Dan monedas, suben el ánimo, bajan la comida y muestran un panel
+// con 0 a 3 estrellas. Si es récord, ¡confeti!
+function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas = 0 }) {
   datosJuego.monedas += monedas;
   datosJuego.animo = Math.min(100, datosJuego.animo + ANIMO_POR_JUGAR);
   datosJuego.alimentado = Math.max(0, datosJuego.alimentado - COMIDA_QUE_GASTA_JUGAR);
   guardarPartida();
   revisarLogros();
 
+  // Oscurecemos lo de atrás para que el panel resalte
+  const sombra = k.add([k.rect(ANCHO_JUEGO, 360), k.pos(IZQ_PANTALLA, 0), k.color(0, 0, 0), k.opacity(0), k.timer()]);
+  sombra.tween(0, 0.5, 0.3, (v) => { sombra.opacity = v; });
+
   const panel = k.add([
-    k.rect(340, 210, { radius: 12 }),
-    k.pos(240, 175),
+    k.rect(340, 236, { radius: 14 }),
+    k.pos(240, 180),
     k.anchor("center"),
-    k.color(40, 60, 90),
-    k.outline(3, k.rgb(120, 160, 210)),
+    k.color(34, 52, 84),
+    k.outline(4, COLOR_DORADO),
+    k.scale(0),
+    k.timer(),
     // Sin z(): como se agrega al final, ya se dibuja encima.
     // (En v4000, si le pones z al papá, sus hijos de texto quedan atrás)
   ]);
-  panel.add([k.text(titulo, { size: 20 }), k.pos(0, -78), k.anchor("center"), k.color(COLOR_DORADO)]);
-  panel.add([k.text(resultado, { size: 16 }), k.pos(0, -46), k.anchor("center")]);
-  if (nuevoRecord) {
-    panel.add([k.text("¡Nuevo récord!", { size: 14 }), k.pos(0, -24), k.anchor("center"), k.color(255, 150, 190)]);
+  panel.tween(0, 1, 0.45, (v) => { panel.scale = k.vec2(v); }, k.easings.easeOutBack);
+
+  panel.add([k.text(titulo, { size: 20 }), k.pos(0, -94), k.anchor("center"), k.color(COLOR_DORADO)]);
+  // Tres estrellas: las ganadas aparecen una por una con un "pop"
+  const colorEstrellaVacia = k.rgb(60, 66, 84);
+  for (let i = 0; i < 3; i++) {
+    const ganada = i < estrellas;
+    const estrella = panel.add([
+      k.sprite("estrella"), k.pos((i - 1) * 52, -56), k.anchor("center"), k.scale(ganada ? 0 : 3.5),
+      k.color(ganada ? k.rgb(255, 255, 255) : colorEstrellaVacia), k.timer(),
+    ]);
+    if (ganada) {
+      estrella.wait(0.45 + i * 0.25, () => {
+        sonarClick();
+        estrella.tween(0, 3.5, 0.35, (v) => { estrella.scale = k.vec2(v); }, k.easings.easeOutBack);
+      });
+    }
   }
-  panel.add([k.text("Monedas: +" + monedas, { size: 16 }), k.pos(0, 0), k.anchor("center"), k.color(COLOR_DORADO)]);
-  panel.add([k.text("Ánimo: +" + ANIMO_POR_JUGAR + "   Comida: -" + COMIDA_QUE_GASTA_JUGAR, { size: 14 }), k.pos(0, 24), k.anchor("center")]);
-  crearBoton("Volver (0)", 240, 245, 160, () => irA("minijuegos"));
+  panel.add([k.text(resultado, { size: 16 }), k.pos(0, -14), k.anchor("center")]);
+  if (nuevoRecord) {
+    panel.add([k.text("¡Nuevo récord!", { size: 15 }), k.pos(0, 8), k.anchor("center"), k.color(255, 150, 190)]);
+  }
+  panel.add([k.sprite("moneda"), k.pos(-58, 34), k.anchor("center"), k.scale(2)]);
+  panel.add([k.text("+" + monedas + " monedas", { size: 16 }), k.pos(-42, 34), k.anchor("left"), k.color(COLOR_DORADO)]);
+  panel.add([k.text("Ánimo +" + ANIMO_POR_JUGAR + "   ·   Comida -" + COMIDA_QUE_GASTA_JUGAR, { size: 13 }), k.pos(0, 58), k.anchor("center"), k.color(190, 205, 225)]);
+  // El botón aparece cuando el panel ya terminó de salir
+  panel.wait(0.35, () => {
+    const boton = crearBoton("Volver (0)", 240, 268, 160, () => irA("minijuegos"));
+    apachurrar(boton, 0.6);
+  });
+  if (nuevoRecord) panel.wait(0.5, lanzarConfeti);
 }
 
 // ===== 8b. MINIJUEGO: ATRAPA LA COMIDA =====
@@ -2348,12 +2674,12 @@ escena("jugar", () => {
   let vidas = VIDAS_MINIJUEGO;
   let tiempo = SEGUNDOS_MINIJUEGO;
   let terminado = false;
+  let empezado = false;      // se vuelve true al terminar la cuenta regresiva
   let tiempoCaraFeliz = 0;
+  let proximaEstela = 0;     // burbujitas que deja al nadar
 
-  // --- Fondo: agua y arena ---
-  // (a todo lo ancho de la pantalla, aunque sea más ancha que 480)
-  k.add([k.rect(ANCHO_JUEGO, 262), k.pos(240 - CENTRO_X, 40), k.color(60, 140, 190), k.z(-1)]);
-  k.add([k.rect(ANCHO_JUEGO, 58), k.pos(240 - CENTRO_X, 302), k.color(222, 196, 140), k.z(-1)]);
+  // --- Fondo: un lago claro ---
+  fondoMinijuego("lago");
 
   // --- El ajolote (nada solo de lado a lado, abajo) ---
   const etapa = ETAPAS[etapaActual()];
@@ -2365,7 +2691,9 @@ escena("jugar", () => {
     // scale en area() hace la zona de choque un poco más chica que el dibujo,
     // así se siente más justo cuando algo "casi" lo toca.
     k.area({ isSensor: true, scale: k.vec2(0.8, 0.6) }),
+    k.timer(),
   ]);
+  const escalaJugador = k.vec2(etapa.escala);
   // Si trae sombrero, también juega con él puesto
   let sombrero = null;
   if (datosJuego.sombreroPuesto) {
@@ -2388,6 +2716,12 @@ escena("jugar", () => {
     jugador.move(mover * VELOCIDAD_JUGADOR, 0);
     jugador.pos = k.vec2(k.clamp(jugador.pos.x, 35, 445), jugador.pos.y);
     if (mover !== 0) jugador.flipX = mover < 0;
+    // Al nadar deja una estela de burbujitas
+    proximaEstela -= k.dt();
+    if (mover !== 0 && proximaEstela <= 0) {
+      proximaEstela = modoLigero ? 0.35 : 0.15;
+      k.add(crearBurbujita(jugador.pos.x - mover * 22, jugador.pos.y + 2, k.rand(1.5, 2.5)));
+    }
     if (sombrero) {
       sombrero.flipX = jugador.flipX;
       sombrero.pos = k.vec2(jugador.flipX ? -etapa.sombrero[0] : etapa.sombrero[0], etapa.sombrero[1]);
@@ -2401,19 +2735,36 @@ escena("jugar", () => {
 
   // --- Cosas que caen ---
   function soltarCosa() {
-    if (terminado) return;
+    if (terminado || !empezado) return;
     const esBasura = k.rand() < 0.25; // 1 de cada 4 es basura
+    const comida = k.choose(COMIDAS);
     // Mientras más avanza el juego, más rápido caen
     const rapidez = 90 + (SEGUNDOS_MINIJUEGO - tiempo) * 5;
+    const x = k.rand(30, 450);
     k.add([
-      k.sprite(esBasura ? "basura" : k.choose(COMIDAS).sprite),
-      k.pos(k.rand(30, 450), 40),
+      k.sprite(esBasura ? "basura" : comida.sprite),
+      k.pos(x, 40),
       k.anchor("center"),
       k.scale(2.5),
+      k.rotate(0),
       k.area({ isSensor: true }),
-      k.move(k.DOWN, rapidez),
       k.offscreen({ destroy: true }), // si se sale de la pantalla, se borra solo
       esBasura ? "basura" : "comidaQueCae",
+      {
+        colores: comida.colores.map((hex) => k.rgb(hex)),
+        fase: k.rand(0, 6),
+        update() {
+          // La comida baja meciéndose; la basura cae dando vueltas
+          const t = k.time() * 3 + this.fase;
+          if (esBasura) {
+            this.angle += 120 * k.dt();
+            this.pos = k.vec2(this.pos.x, this.pos.y + rapidez * k.dt());
+          } else {
+            this.angle = Math.sin(t) * 18;
+            this.pos = k.vec2(x + Math.sin(t * 0.7) * 10, this.pos.y + rapidez * k.dt());
+          }
+        },
+      },
     ]);
   }
   const relojCaida = k.loop(0.6, soltarCosa);
@@ -2424,49 +2775,46 @@ escena("jugar", () => {
     puntos++;
     tiempoCaraFeliz = 0.4;
     k.add(crearTextoFlotante("+1", comida.pos.x, comida.pos.y - 10, COLOR_DORADO));
+    chapuzon(comida.pos.x, comida.pos.y, comida.colores); // migajas del color de la comida
+    // Se apachurra de gusto
+    jugador.tween(k.vec2(etapa.escala * 1.25, etapa.escala * 0.8), escalaJugador, 0.3, (v) => { jugador.scale = v; }, k.easings.easeOutElastic);
   });
   jugador.onCollide("basura", (basura) => {
     basura.destroy();
     vidas--;
-    k.shake(6); // la pantalla tiembla
+    k.shake(8); // la pantalla tiembla
+    destelloRojo();
     k.add(crearTextoFlotante("¡Basura no!", jugador.pos.x, jugador.pos.y - 40, k.rgb(255, 120, 120)));
     if (vidas <= 0) terminar();
   });
 
   // --- Reloj del minijuego ---
   k.onUpdate(() => {
-    if (terminado) return;
+    if (terminado || !empezado) return;
     tiempo -= k.dt();
     if (tiempo <= 0) terminar();
   });
 
   // --- Marcador (arriba) ---
-  const posCorazon = k.vec2(0, 12);
-  const posPuntos = k.vec2(14, 12);
-  const posTiempo = k.vec2(190, 12);
-  k.add([
-    k.z(100),
-    {
-      draw() {
-        textoRapido("atrapa-puntos", { text: "Bocados: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
-        textoRapido("atrapa-tiempo", { text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
-        for (let i = 0; i < vidas; i++) {
-          posCorazon.x = 400 + i * 24;
-          k.drawSprite({ sprite: "corazon", pos: posCorazon, scale: ESCALA_3 });
-        }
-      },
-    },
-  ]);
+  crearMarcador({
+    icono: "lombriz",
+    puntos: () => puntos,
+    tiempo: () => tiempo,
+    tiempoTotal: SEGUNDOS_MINIJUEGO,
+    vidas: () => vidas,
+    vidasMax: VIDAS_MINIJUEGO,
+  });
 
-  // Instrucciones al empezar (se borran solas)
+  // Instrucciones mientras corre la cuenta regresiva (se borran solas)
   k.add([
     k.text("Toca o usa ← → para moverte\n¡Atrapa la comida y esquiva la basura!", { size: 15, align: "center" }),
-    k.pos(240, 170),
+    k.pos(240, 235),
     k.anchor("center"),
     k.opacity(1),
-    k.lifespan(2.5, { fade: 0.5 }),
+    k.lifespan(2.6, { fade: 0.5 }),
     k.z(100),
   ]);
+  cuentaRegresiva(() => { empezado = true; });
 
   // --- Fin del juego: premios ---
   function terminar() {
@@ -2484,6 +2832,7 @@ escena("jugar", () => {
       resultado: "Atrapaste " + puntos + " bocados",
       monedas: Math.floor(puntos / PUNTOS_POR_MONEDA),
       nuevoRecord,
+      estrellas: puntos >= 30 ? 3 : puntos >= 20 ? 2 : puntos >= 10 ? 1 : 0,
     });
   }
 
@@ -2504,11 +2853,48 @@ escena("limpiar", () => {
   let vidas = VIDAS_LIMPIA;
   let tiempo = SEGUNDOS_LIMPIA;
   let terminado = false;
+  let empezado = false; // se vuelve true al terminar la cuenta regresiva
 
-  // --- Fondo: canal ---
-  // (a todo lo ancho de la pantalla, aunque sea más ancha que 480)
-  k.add([k.rect(ANCHO_JUEGO, 262), k.pos(240 - CENTRO_X, 40), k.color(70, 120, 110), k.z(-1)]);
-  k.add([k.rect(ANCHO_JUEGO, 58), k.pos(240 - CENTRO_X, 302), k.color(120, 100, 70), k.z(-1)]);
+  // --- Fondo: un canal de Xochimilco ---
+  // Arriba, la orilla de una CHINAMPA (las islas de cultivo de Xochimilco)
+  // con flores, y una TRAJINERA de colores que pasa despacio.
+  const colorChinampa = k.rgb(76, 140, 60);
+  const colorOrilla = k.rgb(92, 70, 44);
+  const coloresFlores = [k.rgb(255, 120, 170), k.rgb(255, 214, 90), k.rgb(255, 255, 255), k.rgb(255, 150, 70)];
+  const colorLirio = k.rgb(70, 150, 80);
+  const flores = Array.from({ length: Math.round(ANCHO_JUEGO / 14) }, (_, i) => ({
+    x: IZQ_PANTALLA + i * 14 + (i % 3) * 3, y: 43 + (i % 4) * 2, color: coloresFlores[i % coloresFlores.length],
+  }));
+  const lirios = [60, 175, 300, 420].map((x, i) => ({ x, fase: i * 1.9 }));
+  const posAdorno = k.vec2(0, 0);
+  const ESCALA_TRAJINERA = k.vec2(2.5);
+  fondoMinijuego("canal", {
+    aguaArriba: 56,
+    extra(t) {
+      // Chinampa con flores
+      posAdorno.x = IZQ_PANTALLA;
+      posAdorno.y = 36;
+      k.drawRect({ pos: posAdorno, width: ANCHO_JUEGO, height: 16, color: colorChinampa });
+      posAdorno.y = 52;
+      k.drawRect({ pos: posAdorno, width: ANCHO_JUEGO, height: 5, color: colorOrilla });
+      for (const flor of flores) {
+        posAdorno.x = flor.x;
+        posAdorno.y = flor.y;
+        k.drawRect({ pos: posAdorno, width: 3, height: 3, color: flor.color });
+      }
+      // Trajinera que cruza el canal (y vuelve a empezar)
+      const recorrido = ANCHO_JUEGO + 140;
+      posAdorno.x = IZQ_PANTALLA - 70 + ((t * 14) % recorrido);
+      posAdorno.y = 60 + Math.sin(t * 1.5) * 1.2;
+      k.drawSprite({ sprite: "trajinera", pos: posAdorno, anchor: "bot", scale: ESCALA_TRAJINERA });
+      // Lirios flotando
+      for (const lirio of lirios) {
+        posAdorno.x = lirio.x + Math.sin(t * 0.6 + lirio.fase) * 6;
+        posAdorno.y = 64 + Math.sin(t + lirio.fase) * 1.5;
+        k.drawRect({ pos: posAdorno, width: 14, height: 4, color: colorLirio, radius: 2 });
+      }
+    },
+  });
 
   // --- Los 9 lugares, acomodados como el teclado numérico ---
   //   7 8 9
@@ -2517,29 +2903,43 @@ escena("limpiar", () => {
   const TECLAS = ["7", "8", "9", "4", "5", "6", "1", "2", "3"];
   const lugares = TECLAS.map((tecla, i) => ({
     tecla,
-    pos: k.vec2(120 + (i % 3) * 120, 100 + Math.floor(i / 3) * 80),
-    posNumero: k.vec2(146 + (i % 3) * 120, 118 + Math.floor(i / 3) * 80), // su numerito
+    pos: k.vec2(120 + (i % 3) * 120, 105 + Math.floor(i / 3) * 78),
+    posNumero: k.vec2(144 + (i % 3) * 120, 127 + Math.floor(i / 3) * 78), // su numerito
     cosa: null, // lo que está saliendo ahí (o null si está vacío)
   }));
 
-  // Dibujamos los 9 lugares como círculos de agua con su número
-  const colorLugar = k.rgb(90, 150, 140);
-  const colorNumero = k.rgb(150, 200, 190);
+  // Dibujamos los 9 lugares como REMOLINOS de agua con su número
+  const colorHoyo = k.rgb(20, 60, 54);
+  const colorAnillo = k.rgb(170, 225, 210);
+  const colorInsignia = k.rgb(16, 40, 36);
+  const colorNumero = k.rgb(190, 235, 220);
+  const posInsignia = k.vec2(0, 0);
   k.add([
     k.z(0),
     {
       draw() {
-        for (const lugar of lugares) {
-          k.drawCircle({ pos: lugar.pos, radius: 34, color: colorLugar, opacity: 0.6 });
+        const t = k.time();
+        lugares.forEach((lugar, i) => {
+          k.drawCircle({ pos: lugar.pos, radius: 26, color: colorHoyo, opacity: 0.35 });
+          // Dos anillos que laten como un remolino
+          const latido = Math.sin(t * 2.5 + i);
+          k.drawCircle({ pos: lugar.pos, radius: 30 + latido * 2, fill: false, outline: { width: 2, color: colorAnillo }, opacity: 0.35 });
+          if (!modoLigero) {
+            k.drawCircle({ pos: lugar.pos, radius: 18 - latido * 2, fill: false, outline: { width: 2, color: colorAnillo }, opacity: 0.25 });
+          }
+          // Insignia con el número (para jugar con el teclado)
+          posInsignia.x = lugar.pos.x + 24;
+          posInsignia.y = lugar.pos.y + 22;
+          k.drawCircle({ pos: posInsignia, radius: 9, color: colorInsignia, opacity: 0.8 });
           textoRapido("limpia-num-" + lugar.tecla, { text: lugar.tecla, pos: lugar.posNumero, size: 12, color: colorNumero, anchor: "center" });
-        }
+        });
       },
     },
   ]);
 
   // --- Que salga algo en un lugar vacío ---
   function sacarAlgo() {
-    if (terminado) return;
+    if (terminado || !empezado) return;
     const vacios = lugares.filter((lugar) => !lugar.cosa);
     if (vacios.length === 0) return;
     const lugar = k.choose(vacios);
@@ -2556,7 +2956,8 @@ escena("limpiar", () => {
       { esAjolotito },
     ]);
     lugar.cosa = cosa;
-    // Sale con un "pop"
+    // Sale con un "pop" y un chapuzoncito
+    if (!modoLigero) chapuzon(lugar.pos.x, lugar.pos.y + 6);
     const tamano = esAjolotito ? 2.8 : 3.5;
     cosa.tween(0, tamano, 0.15, (t) => { cosa.scale = k.vec2(t); }, k.easings.easeOutBack);
     // Si nadie la toca, se vuelve a hundir
@@ -2571,7 +2972,7 @@ escena("limpiar", () => {
     sacarAlgo();
     k.wait(Math.max(0.4, 0.85 - (SEGUNDOS_LIMPIA - tiempo) * 0.015), programarSiguiente);
   }
-  k.wait(1.5, programarSiguiente); // tiempo para leer las instrucciones
+  // Empieza después de la cuenta regresiva (ver abajo)
 
   // --- Tocar un lugar (con el dedo/mouse o con su tecla) ---
   function tocarLugar(lugar) {
@@ -2581,11 +2982,13 @@ escena("limpiar", () => {
     cosa.destroy();
     if (cosa.esAjolotito) {
       vidas--;
-      k.shake(6);
+      k.shake(8);
+      destelloRojo();
       k.add(crearTextoFlotante("¡Es un ajolotito!", lugar.pos.x, lugar.pos.y - 30, k.rgb(255, 150, 180)));
       if (vidas <= 0) terminar();
     } else {
       puntos++;
+      chapuzon(lugar.pos.x, lugar.pos.y, [COLOR_GOTA, k.rgb(184, 192, 200)]); // ¡fuera basura!
       k.add(crearTextoFlotante("+1", lugar.pos.x, lugar.pos.y - 30, COLOR_DORADO));
     }
   }
@@ -2600,36 +3003,32 @@ escena("limpiar", () => {
 
   // --- Reloj ---
   k.onUpdate(() => {
-    if (terminado) return;
+    if (terminado || !empezado) return;
     tiempo -= k.dt();
     if (tiempo <= 0) terminar();
   });
 
   // --- Marcador ---
-  const posCorazon = k.vec2(0, 12);
-  const posPuntos = k.vec2(14, 12);
-  const posTiempo = k.vec2(190, 12);
-  k.add([
-    k.z(100),
-    {
-      draw() {
-        textoRapido("limpia-puntos", { text: "Basura: " + puntos, pos: posPuntos, size: 16, color: COLOR_TEXTO });
-        textoRapido("limpia-tiempo", { text: "Tiempo: " + Math.max(0, Math.ceil(tiempo)), pos: posTiempo, size: 16, color: COLOR_TEXTO });
-        for (let i = 0; i < vidas; i++) {
-          posCorazon.x = 400 + i * 24;
-          k.drawSprite({ sprite: "corazon", pos: posCorazon, scale: ESCALA_3 });
-        }
-      },
-    },
-  ]);
+  crearMarcador({
+    icono: "basura",
+    puntos: () => puntos,
+    tiempo: () => tiempo,
+    tiempoTotal: SEGUNDOS_LIMPIA,
+    vidas: () => vidas,
+    vidasMax: VIDAS_LIMPIA,
+  });
   k.add([
     k.text("Toca la basura (o su número)\n¡No toques a los ajolotitos!", { size: 15, align: "center" }),
-    k.pos(240, 330),
+    k.pos(240, 332),
     k.anchor("center"),
     k.opacity(1),
     k.lifespan(3, { fade: 0.5 }),
     k.z(100),
   ]);
+  cuentaRegresiva(() => {
+    empezado = true;
+    programarSiguiente();
+  });
 
   function terminar() {
     if (terminado) return;
@@ -2645,6 +3044,7 @@ escena("limpiar", () => {
       resultado: "Sacaste " + puntos + " basuras",
       monedas: Math.floor(puntos / BASURAS_POR_MONEDA),
       nuevoRecord,
+      estrellas: puntos >= 30 ? 3 : puntos >= 20 ? 2 : puntos >= 10 ? 1 : 0,
     });
   }
 
@@ -2672,30 +3072,38 @@ escena("memorama", () => {
   let movimientos = 0;
   let parejas = 0;
   let primera = null;      // primera tarjeta volteada del turno
-  let esperando = false;   // mientras se voltean de regreso, no se puede tocar
+  let esperando = true;    // mientras se reparten o se voltean de regreso, no se puede tocar
   let seleccion = 0;       // tarjeta elegida con el teclado
   let usaTeclado = false;  // el marco solo aparece si usas las flechas
 
   const COLUMNAS = 4;
-  const colorTapa = k.rgb(40, 60, 90);
-  const colorCara = k.rgb(230, 240, 250);
-  const colorPareja = k.rgb(170, 225, 190);
+  const colorTapa = k.rgb(44, 66, 118);
+  const colorTapaDentro = k.rgb(62, 92, 156);
+  const colorBordeTapa = k.rgb(150, 180, 235);
+  const colorCara = k.rgb(236, 244, 252);
+  const colorPareja = k.rgb(178, 232, 196);
+  const colorBordePareja = COLOR_DORADO;
+
+  // --- Fondo: agua profunda y tranquila ---
+  fondoMinijuego("profundo", { aguaArriba: 36, arenaY: 336 });
 
   const tarjetas = mazo.map((dibujo, i) => {
     const tarjeta = k.add([
       k.rect(72, 80, { radius: 8 }),
-      k.pos(111 + (i % COLUMNAS) * 86, 100 + Math.floor(i / COLUMNAS) * 92),
+      k.pos(111 + (i % COLUMNAS) * 86, 92 + Math.floor(i / COLUMNAS) * 90),
       k.anchor("center"),
       k.color(colorTapa),
-      k.outline(3, k.rgb(120, 160, 210)),
-      k.scale(1),
+      k.outline(3, colorBordeTapa),
+      k.scale(0),          // empiezan invisibles y se "reparten" (ver abajo)
       k.area(),
       k.timer(),
       { dibujo, volteada: false, encontrada: false },
     ]);
-    // Hijos: el dibujo (escondido) y el signo de pregunta
+    // Reverso: un marco por dentro y un ajolotito de emblema
+    tarjeta.dentro = tarjeta.add([k.rect(58, 66, { radius: 6 }), k.anchor("center"), k.color(colorTapaDentro), k.opacity(1)]);
+    tarjeta.emblema = tarjeta.add([k.sprite("ajolote-rosa-larva", { frame: 0 }), k.anchor("center"), k.scale(2.6), k.opacity(1)]);
+    // Cara: el dibujo (escondido hasta voltearla)
     tarjeta.icono = tarjeta.add([k.sprite(dibujo), k.anchor("center"), k.scale(3), k.opacity(0)]);
-    tarjeta.signo = tarjeta.add([k.text("?", { size: 32 }), k.anchor("center"), k.color(120, 160, 210), k.opacity(1)]);
     tarjeta.onClick(() => {
       usaTeclado = false;
       voltear(tarjeta);
@@ -2703,14 +3111,31 @@ escena("memorama", () => {
     return tarjeta;
   });
 
+  // --- Repartir: las tarjetas aparecen una por una con un rebote ---
+  tarjetas.forEach((tarjeta, i) => {
+    tarjeta.wait(0.1 + i * 0.06, () => {
+      tarjeta.tween(0, 1, 0.3, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
+    });
+  });
+  k.wait(0.1 + tarjetas.length * 0.06 + 0.3, () => { esperando = false; });
+
   // Animación de voltear: se "aplasta" de lado, cambia de cara y se abre
   function animarVolteo(tarjeta, mostrarCara) {
     tarjeta.tween(1, 0, 0.1, (x) => { tarjeta.scale = k.vec2(x, 1); }).onEnd(() => {
       tarjeta.volteada = mostrarCara;
       tarjeta.icono.opacity = mostrarCara ? 1 : 0;
-      tarjeta.signo.opacity = mostrarCara ? 0 : 1;
+      tarjeta.emblema.opacity = mostrarCara ? 0 : 1;
+      tarjeta.dentro.opacity = mostrarCara ? 0 : 1;
       tarjeta.color = mostrarCara ? colorCara : colorTapa;
       tarjeta.tween(0, 1, 0.1, (x) => { tarjeta.scale = k.vec2(x, 1); });
+    });
+  }
+
+  // Temblar de lado a lado (cuando no son pareja)
+  function temblar(tarjeta) {
+    const x = tarjeta.pos.x;
+    tarjeta.tween(0, 1, 0.35, (v) => {
+      tarjeta.pos = k.vec2(x + Math.sin(v * Math.PI * 6) * 6 * (1 - v), tarjeta.pos.y);
     });
   }
 
@@ -2733,7 +3158,13 @@ escena("memorama", () => {
       primera = null;
       parejas++;
       k.wait(0.25, () => {
-        for (const t of par) t.color = colorPareja;
+        for (const t of par) {
+          t.color = colorPareja;
+          t.outline.color = colorBordePareja;
+          // Destello dorado y un brinquito de gusto
+          chapuzon(t.pos.x, t.pos.y, [COLOR_DORADO, k.rgb(255, 255, 255)]);
+          apachurrar(t, 1.18);
+        }
         k.add(crearTextoFlotante("¡Pareja!", segunda.pos.x, segunda.pos.y - 50, COLOR_DORADO));
       });
       if (parejas === PAREJAS_MEMORAMA) k.wait(0.8, terminar);
@@ -2742,7 +3173,8 @@ escena("memorama", () => {
       esperando = true;
       const par = [primera, segunda];
       primera = null;
-      k.wait(0.8, () => {
+      k.wait(0.45, () => { for (const t of par) temblar(t); });
+      k.wait(0.9, () => {
         for (const t of par) animarVolteo(t, false);
         esperando = false;
       });
@@ -2766,16 +3198,27 @@ escena("memorama", () => {
     voltear(tarjetas[seleccion]);
   });
 
-  // --- Marcador y marco de selección ---
-  const posMovs = k.vec2(14, 12);
-  const posParejas = k.vec2(250, 12);
+  // --- Marcador: movimientos y las parejas encontradas (con sus dibujos) ---
   const colorMarco = COLOR_DORADO;
+  const posParejaIcono = k.vec2(0, 18);
+  const posEtiquetaMovs = k.vec2(80, 18);
+  const colorApagado = k.rgb(70, 80, 110);
+  crearMarcador({
+    icono: "estrella",
+    puntos: () => movimientos,
+    extra() {
+      textoRapido("memo-etiqueta", { text: "movimientos", pos: posEtiquetaMovs, size: 12, color: k.rgb(170, 185, 210), anchor: "left" });
+      DIBUJOS.forEach((dibujo, i) => {
+        posParejaIcono.x = 268 + i * 34;
+        const encontrada = tarjetas.some((t) => t.encontrada && t.dibujo === dibujo);
+        k.drawSprite({ sprite: dibujo, pos: posParejaIcono, anchor: "center", scale: ESCALA_2, color: encontrada ? undefined : colorApagado, opacity: encontrada ? 1 : 0.5 });
+      });
+    },
+  });
   k.add([
     k.z(100),
     {
       draw() {
-        textoRapido("memo-movs", { text: "Movimientos: " + movimientos, pos: posMovs, size: 16, color: COLOR_TEXTO });
-        textoRapido("memo-parejas", { text: "Parejas: " + parejas + "/" + PAREJAS_MEMORAMA, pos: posParejas, size: 16, color: COLOR_TEXTO });
         if (usaTeclado && tarjetas[seleccion].exists()) {
           const t = tarjetas[seleccion];
           k.drawRect({
@@ -2799,6 +3242,7 @@ escena("memorama", () => {
       resultado: "Lo lograste en " + movimientos + " movimientos",
       monedas: monedasMemorama(movimientos),
       nuevoRecord,
+      estrellas: monedasMemorama(movimientos), // 3, 2 o 1 estrellas (igual que las monedas)
     });
   }
 
@@ -2811,32 +3255,48 @@ escena("memorama", () => {
 // y agrega su ficha aquí (aparece solito en el menú).
 const MINIJUEGOS = [
   {
-    escena: "jugar", nombre: "Atrapa la comida", icono: "lombriz",
+    escena: "jugar", nombre: "Atrapa la comida", icono: "lombriz", color: k.rgb(255, 168, 70),
     descripcion: "Atrapa gusanos y esquiva la basura",
-    record: () => "Récord: " + datosJuego.mejorMinijuego + " bocados",
+    record: () => datosJuego.mejorMinijuego + " bocados", // (el trofeo ya dice que es récord)
   },
   {
-    escena: "limpiar", nombre: "Limpia el canal", icono: "basura",
+    escena: "limpiar", nombre: "Limpia el canal", icono: "basura", color: k.rgb(80, 205, 170),
     descripcion: "Saca la basura, ¡no toques al ajolotito!",
-    record: () => "Récord: " + datosJuego.mejorLimpia + " basuras",
+    record: () => datosJuego.mejorLimpia + " basuras",
   },
   {
-    escena: "memorama", nombre: "Memorama", icono: "corazon",
+    escena: "memorama", nombre: "Memorama", icono: "corazon", color: k.rgb(175, 135, 255),
     descripcion: "Encuentra las parejas con pocos movimientos",
-    record: () => datosJuego.mejorMemorama ? "Récord: " + datosJuego.mejorMemorama + " movs." : "Sin récord",
+    record: () => datosJuego.mejorMemorama ? datosJuego.mejorMemorama + " movimientos" : "Sin récord",
   },
 ];
 
 escena("minijuegos", () => {
   centrarDiseno480(); // diseño de 480 de ancho, centrado
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
-  k.add([k.text("MINIJUEGOS", { size: 30 }), k.pos(240, 26), k.anchor("center"), k.color(COLOR_DORADO)]);
+  // Fondo de agua profunda (sin arena) a todo lo ancho
+  fondoMinijuego("profundo", { aguaArriba: 0, arenaY: 360 });
+
+  // Título: cada letra sube y baja como una ola (con sombra)
+  const TITULO = "MINIJUEGOS";
+  [...TITULO].forEach((letra, i) => {
+    const x = 240 + (i - (TITULO.length - 1) / 2) * 22;
+    k.add([
+      k.text(letra, { size: 30 }), k.pos(x + 2, 28), k.anchor("center"), k.color(10, 16, 40), k.opacity(0.6),
+      { update() { this.pos = k.vec2(x + 2, 28 + Math.sin(k.time() * 3 - i * 0.5) * 4); } },
+    ]);
+    k.add([
+      k.text(letra, { size: 30 }), k.pos(x, 26), k.anchor("center"), k.color(COLOR_DORADO),
+      { update() { this.pos = k.vec2(x, 26 + Math.sin(k.time() * 3 - i * 0.5) * 4); } },
+    ]);
+  });
   k.add([
     k.text("Jugar sube el ánimo (+" + ANIMO_POR_JUGAR + ") pero da hambre (-" + COMIDA_QUE_GASTA_JUGAR + ")", { size: 12 }),
-    k.pos(240, 54),
+    k.pos(240, 56),
     k.anchor("center"),
+    k.color(200, 215, 240),
   ]);
-  const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 300), k.anchor("center"), k.color(255, 150, 150), k.timer()]);
+  const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 304), k.anchor("center"), k.color(255, 150, 150), k.timer(), k.z(50)]);
 
   function elegir(minijuego) {
     // Jugar da hambre: si tiene mucha hambre, primero que coma
@@ -2848,31 +3308,51 @@ escena("minijuegos", () => {
     irA(minijuego.escena);
   }
 
+  const colorTarjeta = k.rgb(26, 38, 66);
+  const colorTarjetaEncima = k.rgb(38, 56, 94);
+  const colorTextoOscuro = k.rgb(24, 20, 30);
   MINIJUEGOS.forEach((minijuego, i) => {
     const tarjeta = k.add([
-      k.rect(146, 200, { radius: 12 }),
-      k.pos(85 + i * 155, 175),
+      k.rect(146, 212, { radius: 12 }),
+      k.pos(85 + i * 155, 186),
       k.anchor("center"),
-      k.color(40, 60, 90),
-      k.outline(3, k.rgb(120, 160, 210)),
+      k.color(colorTarjeta),
+      k.outline(3, minijuego.color),
       k.area(),
-      k.scale(1),
+      k.scale(0),
       k.timer(),
       // Cada tarjeta flota un poquito, cada una a su ritmo
-      { update() { this.pos = k.vec2(this.pos.x, 175 + Math.sin(k.time() * 2 + i) * 3); } },
+      { update() { this.pos = k.vec2(this.pos.x, 186 + Math.sin(k.time() * 2 + i) * 3); } },
     ]);
-    tarjeta.add([k.text(String(i + 1), { size: 14 }), k.pos(-56, -84), k.anchor("center"), k.color(120, 160, 210)]);
-    tarjeta.add([k.sprite(minijuego.icono), k.pos(0, -52), k.anchor("center"), k.scale(4)]);
-    tarjeta.add([k.text(minijuego.nombre, { size: 15, width: 132, align: "center" }), k.pos(0, -6), k.anchor("center")]);
-    tarjeta.add([k.text(minijuego.descripcion, { size: 11, width: 128, align: "center" }), k.pos(0, 34), k.anchor("center"), k.color(190, 205, 225)]);
-    tarjeta.add([k.text(minijuego.record(), { size: 11 }), k.pos(0, 78), k.anchor("center"), k.color(COLOR_DORADO)]);
+    // Entran una tras otra con un rebote
+    tarjeta.wait(0.1 + i * 0.12, () => {
+      tarjeta.tween(0, 1, 0.4, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
+    });
+    // Cabecera del color del minijuego, con su ícono flotando
+    tarjeta.add([k.rect(146, 66, { radius: 12 }), k.pos(0, -73), k.anchor("center"), k.color(minijuego.color)]);
+    tarjeta.add([k.rect(146, 12), k.pos(0, -46), k.anchor("center"), k.color(minijuego.color)]); // tapa las esquinas de abajo
+    tarjeta.add([
+      k.sprite(minijuego.icono), k.pos(0, -74), k.anchor("center"), k.scale(4), k.rotate(0),
+      { update() { this.pos = k.vec2(0, -74 + Math.sin(k.time() * 3 + i) * 3); this.angle = Math.sin(k.time() * 2 + i) * 8; } },
+    ]);
+    // Numerito (tecla) en una esquina
+    tarjeta.add([k.circle(10), k.pos(-56, -90), k.anchor("center"), k.color(colorTextoOscuro), k.opacity(0.7)]);
+    tarjeta.add([k.text(String(i + 1), { size: 13 }), k.pos(-56, -90), k.anchor("center")]);
+    tarjeta.add([k.text(minijuego.nombre, { size: 15, width: 134, align: "center" }), k.pos(0, -18), k.anchor("center")]);
+    tarjeta.add([k.text(minijuego.descripcion, { size: 11, width: 128, align: "center" }), k.pos(0, 16), k.anchor("center"), k.color(185, 200, 225)]);
+    // Récord con trofeo
+    tarjeta.add([k.sprite("trofeo"), k.pos(-52, 50), k.anchor("center"), k.scale(1.6)]);
+    tarjeta.add([k.text(minijuego.record(), { size: 11 }), k.pos(-40, 50), k.anchor("left"), k.color(COLOR_DORADO)]);
+    // Botoncito "Jugar"
+    tarjeta.add([k.rect(108, 24, { radius: 12 }), k.pos(0, 82), k.anchor("center"), k.color(minijuego.color)]);
+    tarjeta.add([k.text("Jugar (" + (i + 1) + ")", { size: 13 }), k.pos(0, 82), k.anchor("center"), k.color(colorTextoOscuro)]);
     tarjeta.onClick(() => {
       sonarClick();
       apachurrar(tarjeta, 0.92);
       elegir(minijuego);
     });
-    tarjeta.onHover(() => { tarjeta.color = k.rgb(55, 85, 125); });
-    tarjeta.onHoverEnd(() => { tarjeta.color = k.rgb(40, 60, 90); });
+    tarjeta.onHover(() => { tarjeta.color = colorTarjetaEncima; });
+    tarjeta.onHoverEnd(() => { tarjeta.color = colorTarjeta; });
     k.onKeyPress(String(i + 1), () => elegir(minijuego));
   });
 
