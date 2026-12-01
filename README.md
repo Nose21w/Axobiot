@@ -44,6 +44,8 @@ para girar el celular.
   (aunque el juego esté cerrado). Tócalo para cosechar. Tiene 5 niveles: cada mejora da monedas
   más seguido y guarda más (ver `NIVELES_ARBOL` en `main.js`).
 - **5 / Trofeo** (esquina de la pecera): tus logros. Cada logro da 1 moneda.
+- **6 / Libro** (junto al trofeo): libro del ajolote con 20 páginas de **datos curiosos** reales y
+  **leyendas** (como la de Xólotl). Pasa las hojas con ← →. Leerlo completo da un logro.
 - **Día N** (arriba a la derecha): cuántos días lleva vivo tu ajolote.
 - **4 / Jugar**: abre el menú de **minijuegos** (elige con el dedo o con 1, 2, 3).
   Todos dan monedas, suben el ánimo y dan hambre; si tiene mucha hambre, primero hay que alimentarlo.
@@ -59,8 +61,11 @@ para girar el celular.
 ## Secretos (¡no se lo digas a nadie!)
 
 - **Mano de cartas**: toca 5 veces seguidas el contador de monedas en la pecera. Es un guiño a los
-  juegos de cartas (como Balatro), con cartas dibujadas por nosotros. La primera vez te regala el
-  **gorro de bufón**.
+  juegos de cartas (como Balatro), con cartas, comodín y puntos nuestros. Sale una de **10 manos**
+  al azar (las raras salen menos), con los 4 palos; las cartas que cuentan suman fichas y a veces
+  sale un **comodín** que duplica el multiplicador. La primera vez de cada mano da monedas
+  (colección de 10). Premios: **gorro de bufón** (la primera vez) y la decoración **Baraja**
+  (con Póker o mejor).
 - **Ajolote fantasma**: 1 en 100,000 veces al entrar a la pecera. Para probarlo, pon
   `PROBABILIDAD_FANTASMA = 1` en `main.js` y regrésalo a `1 / 100000` antes de entregar.
 - Los dos dan **logros secretos** que se ven como "???" hasta que los encuentras.

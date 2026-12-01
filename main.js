@@ -167,6 +167,8 @@ const datosJuego = {
   segundosArbol: 0,           // tiempo para la siguiente moneda del árbol
   // --- Secretos ---
   bufonDesbloqueado: false,   // easter egg de las cartas
+  manosVistas: [],            // qué manos de cartas ya sacaste (colección)
+  paginasLeidas: [],          // qué páginas del libro ya leíste
   vioFantasma: false,         // easter egg de 1 en 100,000
   // --- Monedas que caen en la pecera ---
   segundosMoneda: 0,          // segundos que llevamos esperando la siguiente moneda
@@ -536,6 +538,7 @@ const ARTICULOS = [
   { id: "cofre",    nombre: "Cofre",         tipo: "decoracion", precio: 3, x: 400 * ESTIRAR_X },
   { id: "ancla",    nombre: "Ancla",         tipo: "decoracion", precio: 4, x: 355 * ESTIRAR_X },
   { id: "castillo", nombre: "Castillo",      tipo: "decoracion", precio: 5, x: 105 * ESTIRAR_X },
+  { id: "baraja",   nombre: "Baraja",        tipo: "decoracion", precio: 0, x: 428 * ESTIRAR_X, secreto: true },
   // Arena
   { id: "dorada",    nombre: "Arena dorada",    tipo: "arena", precio: 0 },
   { id: "blanca",    nombre: "Arena blanca",    tipo: "arena", precio: 3 },
@@ -849,6 +852,61 @@ const dibujoBufon = [
   "OOOOOOOOO",
 ];
 
+// --- Palos de la baraja (para el easter egg de cartas) ---
+const dibujoCorazonCarta = [
+  ".ZZ.ZZ.",
+  "ZZZZZZZ",
+  "ZZZZZZZ",
+  ".ZZZZZ.",
+  "..ZZZ..",
+  "...Z...",
+];
+const dibujoDiamante = [
+  "...Z...",
+  "..ZZZ..",
+  ".ZZZZZ.",
+  "ZZZZZZZ",
+  ".ZZZZZ.",
+  "..ZZZ..",
+  "...Z...",
+];
+const dibujoTrebol = [
+  "..KKK..",
+  "..KKK..",
+  "KKKKKKK",
+  "KKKKKKK",
+  "...K...",
+  "..KKK..",
+];
+const dibujoPica = [
+  "...K...",
+  "..KKK..",
+  ".KKKKK.",
+  "KKKKKKK",
+  "...K...",
+  "..KKK..",
+];
+// Baraja: decoración SECRETA (sale si sacas Póker o mejor)
+const dibujoBaraja = [
+  "..WWWWWW.",
+  ".WWWWWWZW",
+  "WWWWWWWWW",
+  "WZWWWWWWW",
+  "WWWWWWWWW",
+  "WWWWWZWWW",
+  "SSSSSSSSS",
+];
+// Libro (botón del libro de datos y leyendas)
+const dibujoLibro = [
+  "MMMMMMMMW",
+  "MCCCCCCMW",
+  "MCYYYYCMW",
+  "MCCCCCCMW",
+  "MCYYYYCMW",
+  "MCCCCCCMW",
+  "MMMMMMMMW",
+];
+
 // --- Decoraciones nuevas ---
 const dibujoConcha = [
   "...LLL...",
@@ -1026,6 +1084,8 @@ const dibujosSimples = {
   estrella: dibujoEstrella, trajinera: dibujoTrajinera,
   mono: dibujoMono, gorra: dibujoGorra, charro: dibujoCharro, flores: dibujoFlores, bufon: dibujoBufon,
   concha: dibujoConcha, coral: dibujoCoral, ancla: dibujoAncla, piedraLuna: dibujoPiedraLuna,
+  corazonCarta: dibujoCorazonCarta, diamante: dibujoDiamante, trebol: dibujoTrebol, pica: dibujoPica,
+  baraja: dibujoBaraja, libro: dibujoLibro,
   corazon: dibujoCorazon, moneda: dibujoMoneda,
   fiesta: dibujoFiesta, copa: dibujoCopa, corona: dibujoCorona,
   tronco: dibujoTronco, cofre: dibujoCofre, castillo: dibujoCastillo,
@@ -1440,10 +1500,16 @@ const LOGROS = [
     cumple: () => etapaActual() !== "larva" },
   { id: "adulto", nombre: "¡Ya es adulto!", descripcion: "Que llegue a adulto",
     cumple: () => etapaActual() === "adulto" },
-  { id: "granjero", nombre: "Granjero", descripcion: "Mejora el árbol de monedas al máximo",
+  { id: "granjero", nombre: "Granjero", descripcion: "Árbol de monedas al nivel máximo",
     cumple: () => datosJuego.arbolNivel >= NIVEL_MAXIMO_ARBOL },
   { id: "comodin", nombre: "Comodín", descripcion: "Encontraste la mano secreta", secreto: true,
     cumple: () => datosJuego.bufonDesbloqueado },
+  { id: "manoLegendaria", nombre: "Mano legendaria", descripcion: "Sacaste una flor imperial", secreto: true,
+    cumple: () => datosJuego.manosVistas.includes("flor") },
+  { id: "coleccionManos", nombre: "Tahúr", descripcion: "Sacaste las 10 manos de cartas", secreto: true,
+    cumple: () => datosJuego.manosVistas.length >= MANOS_DE_CARTAS.length },
+  { id: "lector", nombre: "Ratón de biblioteca", descripcion: "Lee todo el libro del ajolote",
+    cumple: () => datosJuego.paginasLeidas.length >= LIBRO.length },
   { id: "fantasma", nombre: "¿Lo viste?", descripcion: "Algo muy raro pasó en la pecera...", secreto: true,
     cumple: () => datosJuego.vioFantasma },
   { id: "dia3", nombre: "3 días juntos", descripcion: "Cuídalo hasta el día 3",
@@ -1569,82 +1635,251 @@ escena("inicio", () => {
 // ===== 7a. EASTER EGGS =====
 
 // --- Guiño a los juegos de cartas (como Balatro) ---
-// Sale una mano de cartas, se cuentan "fichas × multiplicador" y la primera vez
-// te regala el gorro de bufón (secreto). Las cartas son dibujos nuestros.
+// Toca 5 veces seguidas el contador de monedas: sale una MANO DE CARTAS al azar.
+// Las cartas que cuentan suman fichas, luego se multiplica por el "mult".
+// A veces sale un COMODÍN que duplica el multiplicador.
+// Las cartas, el comodín y los números son nuestros (es un guiño, no una copia).
+
+// Las 10 manos: "peso" = qué tan seguido sale (más alto = más común).
+// "premio" = monedas la PRIMERA vez que la sacas (para tu colección).
+const MANOS_DE_CARTAS = [
+  { id: "cartaAlta",     nombre: "Carta alta",          peso: 15, fichas: 4,   mult: 1,  premio: 1 },
+  { id: "par",           nombre: "¡Par!",               peso: 20, fichas: 12,  mult: 2,  premio: 1 },
+  { id: "doblePar",      nombre: "¡Doble par!",         peso: 16, fichas: 22,  mult: 2,  premio: 2 },
+  { id: "trio",          nombre: "¡Trío!",              peso: 13, fichas: 32,  mult: 3,  premio: 2 },
+  { id: "escalera",      nombre: "¡Escalera!",          peso: 10, fichas: 38,  mult: 4,  premio: 3 },
+  { id: "color",         nombre: "¡Color!",             peso: 9,  fichas: 40,  mult: 4,  premio: 3 },
+  { id: "full",          nombre: "¡Full!",              peso: 7,  fichas: 48,  mult: 5,  premio: 4 },
+  { id: "poker",         nombre: "¡Póker!",             peso: 4,  fichas: 66,  mult: 6,  premio: 6 },
+  { id: "escaleraColor", nombre: "¡Escalera de color!", peso: 2,  fichas: 90,  mult: 8,  premio: 8 },
+  { id: "flor",          nombre: "¡Flor imperial!",     peso: 1,  fichas: 120, mult: 10, premio: 10 },
+];
+const PALOS = ["corazonCarta", "diamante", "trebol", "pica"];
+const RANGOS_CARTA = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+const PROBABILIDAD_COMODIN = 0.2;
+
+// Elige una mano al azar respetando los pesos (las raras salen menos)
+function elegirMano() {
+  const total = MANOS_DE_CARTAS.reduce((suma, m) => suma + m.peso, 0);
+  let tiro = Math.random() * total;
+  for (const mano of MANOS_DE_CARTAS) {
+    tiro -= mano.peso;
+    if (tiro < 0) return mano;
+  }
+  return MANOS_DE_CARTAS[0];
+}
+
+// Arma las 5 cartas de esa mano. "cuenta" = si esa carta suma fichas.
+function armarCartas(mano) {
+  const palo = () => PALOS[Math.floor(Math.random() * 4)];
+  const n = (indice) => RANGOS_CARTA[indice];
+  // Rangos distintos al azar que NO formen escalera
+  const rangosSueltos = (cuantos, evitar = []) => {
+    let lista;
+    do {
+      const libres = RANGOS_CARTA.map((_, i) => i).filter((i) => !evitar.includes(i));
+      lista = [];
+      while (lista.length < cuantos) {
+        const i = libres.splice(Math.floor(Math.random() * libres.length), 1)[0];
+        lista.push(i);
+      }
+      lista.sort((a, b) => a - b);
+    } while (cuantos === 5 && lista[4] - lista[0] === 4);
+    return lista;
+  };
+  const carta = (indice, p, cuenta) => ({ rango: n(indice), palo: p, cuenta });
+  const mismoPalo = palo();
+  const r = Math.floor(Math.random() * 13);
+  let r2 = Math.floor(Math.random() * 12);
+  if (r2 >= r) r2++; // otro rango distinto
+  switch (mano.id) {
+    case "flor":
+      return [8, 9, 10, 11, 12].map((i) => carta(i, mismoPalo, true));
+    case "escaleraColor": {
+      const inicio = Math.floor(Math.random() * 8); // 2 al 9
+      return [0, 1, 2, 3, 4].map((d) => carta(inicio + d, mismoPalo, true));
+    }
+    case "escalera": {
+      const inicio = Math.floor(Math.random() * 9);
+      const palos = [0, 1, 2, 3, 4].map(() => palo());
+      if (palos.every((p) => p === palos[0])) palos[4] = PALOS[(PALOS.indexOf(palos[0]) + 1) % 4];
+      return [0, 1, 2, 3, 4].map((d) => carta(inicio + d, palos[d], true));
+    }
+    case "color":
+      return rangosSueltos(5).map((i) => carta(i, mismoPalo, true));
+    case "poker":
+      return [...PALOS.map((p) => carta(r, p, true)), carta(r2, palo(), false)];
+    case "full":
+      return [carta(r, PALOS[0], true), carta(r, PALOS[1], true), carta(r, PALOS[2], true), carta(r2, PALOS[0], true), carta(r2, PALOS[3], true)];
+    case "trio":
+      return [carta(r, PALOS[0], true), carta(r, PALOS[1], true), carta(r, PALOS[2], true), ...rangosSueltos(2, [r]).map((i) => carta(i, palo(), false))];
+    case "doblePar":
+      return [carta(r, PALOS[0], true), carta(r, PALOS[2], true), carta(r2, PALOS[1], true), carta(r2, PALOS[3], true), ...rangosSueltos(1, [r, r2]).map((i) => carta(i, palo(), false))];
+    case "par":
+      return [carta(r, PALOS[1], true), carta(r, PALOS[3], true), ...rangosSueltos(3, [r]).map((i) => carta(i, palo(), false))];
+    default: { // carta alta: solo cuenta la más alta
+      const sueltos = rangosSueltos(5);
+      const palos = sueltos.map(() => palo());
+      if (palos.every((p) => p === palos[0])) palos[0] = PALOS[(PALOS.indexOf(palos[0]) + 1) % 4];
+      return sueltos.map((i, j) => carta(i, palos[j], j === 4));
+    }
+  }
+}
+
+// Cuántas fichas vale una carta: A = 11, J/Q/K = 10, las demás su número
+function fichasDeCarta(rango) {
+  if (rango === "A") return 11;
+  if (["J", "Q", "K"].includes(rango)) return 10;
+  return Number(rango);
+}
+
 function manoDeCartas() {
   if (k.get("cartas").length) return; // ya está saliendo
   const centro = k.getCamPos();
-  const capa = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(8, 14, 30), k.opacity(0), k.fixed(), k.z(400), k.timer(), "cartas"]);
-  capa.tween(0, 0.8, 0.3, (v) => { capa.opacity = v; });
+  const hayComodin = Math.random() < PROBABILIDAD_COMODIN; // ¿sale el comodín esta vez?
+  const mano = elegirMano();
+  const cartas = armarCartas(mano).map((c) => ({ ...c, pos: k.vec2(centro.x, 440), angulo: 0, brinco: 0 }));
+  // Revolvemos el orden para que no salgan siempre acomodadas
+  for (let i = cartas.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cartas[i], cartas[j]] = [cartas[j], cartas[i]];
+  }
+  if (hayComodin) cartas.push({ comodin: true, pos: k.vec2(centro.x, 440), angulo: 0, brinco: 0 });
 
-  // Cinco cartas de corazones: 10, J, Q, K y A (¡flor imperial!)
-  const RANGOS = ["10", "J", "Q", "K", "A"];
-  const cartas = RANGOS.map((rango) => ({ rango, pos: k.vec2(centro.x, 440), angulo: 0 }));
+  const capa = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(8, 14, 30), k.opacity(0), k.fixed(), k.z(400), k.timer(), "cartas"]);
+  capa.tween(0, 0.82, 0.3, (v) => { capa.opacity = v; });
+
   const blancoCarta = k.rgb(250, 247, 238);
+  const moradoComodin = k.rgb(92, 52, 140);
   const rojoCarta = k.rgb(214, 40, 70);
+  const negroCarta = k.rgb(34, 30, 44);
   const bordeCarta = k.rgb(40, 36, 50);
-  const posRangoArriba = k.vec2(-17, -26);
-  const posRangoAbajo = k.vec2(17, 26);
+  const bordeCuenta = COLOR_DORADO;
+  const posRangoArriba = k.vec2(-16, -25);
+  const posRangoAbajo = k.vec2(16, 25);
+  const posTextoComodin = k.vec2(0, 22);
   const ORIGEN = k.vec2(0, 0);
+  const ESCALA_PALO = k.vec2(2.6);
+  let mostrarBordes = false;
   k.add([
     k.z(401),
     "cartas",
     {
       draw() {
-        for (const carta of cartas) {
+        for (const c of cartas) {
           // Cada carta se dibuja movida y girada como un grupo
           k.pushTransform();
-          k.pushTranslate(carta.pos);
-          k.pushRotate(carta.angulo);
-          k.drawRect({ pos: ORIGEN, width: 46, height: 66, anchor: "center", radius: 5, color: blancoCarta, outline: { width: 2, color: bordeCarta } });
-          k.drawText({ text: carta.rango, pos: posRangoArriba, size: 12, color: rojoCarta, anchor: "center" });
-          k.drawText({ text: carta.rango, pos: posRangoAbajo, size: 12, color: rojoCarta, anchor: "center" });
-          k.drawSprite({ sprite: "corazon", pos: ORIGEN, anchor: "center", scale: ESCALA_3 });
+          k.pushTranslate(c.pos.add(0, -c.brinco));
+          k.pushRotate(c.angulo);
+          if (c.comodin) {
+            // El comodín: carta morada con el gorro de bufón
+            k.drawRect({ pos: ORIGEN, width: 46, height: 66, anchor: "center", radius: 5, color: moradoComodin, outline: { width: 2, color: COLOR_DORADO } });
+            k.drawSprite({ sprite: "bufon", pos: ORIGEN, anchor: "center", scale: ESCALA_3 });
+            k.drawText({ text: "x2", pos: posTextoComodin, size: 11, color: COLOR_DORADO, anchor: "center" });
+          } else {
+            const rojo = c.palo === "corazonCarta" || c.palo === "diamante";
+            const brilla = mostrarBordes && c.cuenta;
+            k.drawRect({ pos: ORIGEN, width: 46, height: 66, anchor: "center", radius: 5, color: blancoCarta, outline: { width: brilla ? 3 : 2, color: brilla ? bordeCuenta : bordeCarta } });
+            k.drawText({ text: c.rango, pos: posRangoArriba, size: 14, color: rojo ? rojoCarta : negroCarta, anchor: "center" });
+            k.drawText({ text: c.rango, pos: posRangoAbajo, size: 14, color: rojo ? rojoCarta : negroCarta, anchor: "center" });
+            k.drawSprite({ sprite: c.palo, pos: ORIGEN, anchor: "center", scale: ESCALA_PALO });
+          }
           k.popTransform();
         }
       },
     },
   ]);
-  // Las cartas suben y se abren en abanico
-  cartas.forEach((carta, i) => {
+
+  // 1) Las cartas suben y se abren en abanico
+  const total = cartas.length;
+  cartas.forEach((c, i) => {
     capa.wait(0.15 + i * 0.1, () => {
       sonarClick();
-      const desde = carta.pos;
-      const hasta = k.vec2(centro.x + (i - 2) * 52, 170 + Math.abs(i - 2) * 7);
+      const desde = c.pos;
+      const lugar = i - (total - 1) / 2;
+      const hasta = k.vec2(centro.x + lugar * 52, 168 + Math.abs(lugar) * 7);
       capa.tween(0, 1, 0.35, (v) => {
-        carta.pos = desde.lerp(hasta, v);
-        carta.angulo = (i - 2) * 9 * v;
+        c.pos = desde.lerp(hasta, v);
+        c.angulo = lugar * 8 * v;
       }, k.easings.easeOutBack);
     });
   });
 
   // Textos que van saliendo (con un "pop")
-  function textoPop(texto, y, tam, color, retraso) {
+  function textoPop(texto, y, tam, color, retraso, x = centro.x) {
     capa.wait(retraso, () => {
-      const t = k.add([k.text(texto, { size: tam, align: "center" }), k.pos(centro.x, y), k.anchor("center"), k.color(color), k.scale(0), k.timer(), k.z(402), "cartas"]);
-      t.tween(0, 1, 0.35, (v) => { t.scale = k.vec2(v); }, k.easings.easeOutBack);
-      sonarClick();
+      const t = k.add([k.text(texto, { size: tam, align: "center" }), k.pos(x, y), k.anchor("center"), k.color(color), k.scale(0), k.timer(), k.z(402), "cartas"]);
+      t.tween(0, 1, 0.3, (v) => { t.scale = k.vec2(v); }, k.easings.easeOutBack);
     });
   }
-  textoPop("¡Flor imperial!", 82, 26, COLOR_DORADO, 0.9);
-  textoPop("100 fichas", 252, 18, k.rgb(90, 180, 255), 1.4);
-  textoPop("x 8 mult", 274, 18, k.rgb(255, 90, 90), 1.7);
-  textoPop("= 800", 304, 30, COLOR_DORADO, 2.1);
-  capa.wait(2.2, lanzarConfeti);
+  const azul = k.rgb(90, 180, 255);
+  const rojo = k.rgb(255, 90, 90);
+  let momento = 0.25 + total * 0.1 + 0.3;
+  textoPop(mano.nombre, 78, 26, COLOR_DORADO, momento);
+  capa.wait(momento, () => { mostrarBordes = true; sonarClick(); });
 
-  // La primera vez: ¡premio secreto!
-  if (!datosJuego.bufonDesbloqueado) {
-    capa.wait(2.6, () => {
-      datosJuego.bufonDesbloqueado = true;
-      if (!datosJuego.comprados.includes("bufon")) datosJuego.comprados.push("bufon");
-      guardarPartida();
-      revisarLogros();
+  // 2) Cada carta que cuenta brinca y suma sus fichas
+  let fichas = mano.fichas;
+  momento += 0.45;
+  for (const c of cartas) {
+    if (c.comodin || !c.cuenta) continue;
+    const valor = fichasDeCarta(c.rango);
+    fichas += valor;
+    capa.wait(momento, () => {
+      sonarClick();
+      capa.tween(0, 1, 0.25, (v) => { c.brinco = Math.sin(v * Math.PI) * 14; });
+      const chip = k.add([k.text("+" + valor, { size: 13 }), k.pos(c.pos.x, c.pos.y - 48), k.anchor("center"), k.color(azul), k.opacity(1), k.move(k.UP, 30), k.lifespan(0.6, { fade: 0.3 }), k.z(403), "cartas"]);
     });
-    textoPop("¡Ganaste el Gorro de bufón!\nPóntelo en la Tienda", 120, 14, COLOR_TEXTO, 2.7);
+    momento += 0.18;
+  }
+  // 3) Fichas × multiplicador (y el comodín duplica)
+  const mult = mano.mult * (hayComodin ? 2 : 1);
+  const resultado = fichas * mult;
+  momento += 0.15;
+  textoPop(fichas + " fichas", 252, 18, azul, momento);
+  momento += 0.3;
+  textoPop("x " + mano.mult + " mult", 274, 18, rojo, momento);
+  if (hayComodin) {
+    momento += 0.35;
+    const comodin = cartas[cartas.length - 1];
+    capa.wait(momento, () => {
+      sonarClick();
+      capa.tween(0, 1, 0.3, (v) => { comodin.brinco = Math.sin(v * Math.PI) * 20; });
+    });
+    textoPop("¡Comodín! x2", 274, 14, COLOR_DORADO, momento, centro.x + 110);
+  }
+  momento += 0.4;
+  textoPop("= " + resultado, 304, 30, COLOR_DORADO, momento);
+  capa.wait(momento, () => {
+    sonarClick();
+    if (MANOS_DE_CARTAS.indexOf(mano) >= 6 || hayComodin) lanzarConfeti();
+  });
+
+  // 4) Premios: la primera vez de cada mano (colección), el gorro y la baraja
+  momento += 0.45;
+  const premios = [];
+  if (!datosJuego.manosVistas.includes(mano.id)) {
+    datosJuego.manosVistas.push(mano.id);
+    datosJuego.monedas += mano.premio;
+    premios.push("¡Mano nueva! +" + mano.premio + (mano.premio === 1 ? " moneda" : " monedas") + "  (" + datosJuego.manosVistas.length + "/" + MANOS_DE_CARTAS.length + ")");
+  }
+  if (!datosJuego.bufonDesbloqueado) {
+    datosJuego.bufonDesbloqueado = true;
+    if (!datosJuego.comprados.includes("bufon")) datosJuego.comprados.push("bufon");
+    premios.push("¡Ganaste el Gorro de bufón!");
+  }
+  if (MANOS_DE_CARTAS.indexOf(mano) >= 7 && !datosJuego.comprados.includes("baraja")) {
+    datosJuego.comprados.push("baraja");
+    premios.push("¡Ganaste la decoración Baraja!");
+  }
+  if (premios.length) {
+    guardarPartida();
+    textoPop(premios.join("\n"), 116, 13, COLOR_TEXTO, momento);
+    capa.wait(momento + 0.3, revisarLogros);
   }
 
   // Al final todo se desvanece
-  capa.wait(5.2, () => {
+  capa.wait(momento + 2.4, () => {
     for (const cosa of k.get("cartas")) cosa.destroy();
   });
 }
@@ -2538,7 +2773,7 @@ escena("acuario", () => {
     const punto = k.mousePos();
     if (!estaEnPecera(punto)) return;
     // Si tocaste una mancha, una moneda o al ajolote, eso tiene su propia acción
-    const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros", "arbol", "zonaContador"]
+    const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros", "botonLibro", "arbol", "zonaContador"]
       // (las monedas que vuelan y las manchas que se limpian ya no tienen área: se saltan)
       .some((tag) => k.get(tag).some((cosa) => cosa.isHovering && cosa.isHovering()));
     if (tocoAlgo) return;
@@ -2619,6 +2854,22 @@ escena("acuario", () => {
     irA("logros");
   });
   k.onKeyPress("5", () => irA("logros"));
+
+  // Botón del libro de datos y leyendas, junto al trofeo (o tecla 6)
+  const botonLibro = k.add([
+    k.sprite("libro"),
+    k.pos(PECERA.der - 52, PECERA.arriba + 20),
+    k.anchor("center"),
+    k.scale(2.5),
+    k.area(),
+    k.z(70),
+    "botonLibro",
+  ]);
+  botonLibro.onClick(() => {
+    sonarClick();
+    irA("libro");
+  });
+  k.onKeyPress("6", () => irA("libro"));
 
   // Abre el menú de minijuegos (ahí se revisa si tiene hambre)
   function irAJugar() {
@@ -3761,6 +4012,10 @@ escena("minijuegos", () => {
 // ===== 8f. ESCENA DE LOGROS =====
 escena("logros", () => {
   centrarDiseno480(); // diseño de 480 de ancho, centrado
+  const POR_PAGINA = 14; // 7 filas de 2
+  const paginas = Math.ceil(LOGROS.length / POR_PAGINA);
+  let pagina = 0;
+  let objetos = [];
   const ganados = datosJuego.logros.length;
   k.add([k.text("LOGROS", { size: 26 }), k.pos(240, 20), k.anchor("center"), k.color(COLOR_DORADO)]);
   k.add([
@@ -3771,30 +4026,169 @@ escena("logros", () => {
 
   // Tarjetas en 2 columnas. Los que no has ganado se ven grises.
   // Los SECRETOS no dicen qué son hasta que los ganas.
-  LOGROS.forEach((logro, numero) => {
-    const ganado = datosJuego.logros.includes(logro.id);
-    const oculto = logro.secreto && !ganado;
-    const columna = numero % 2;
-    const fila = Math.floor(numero / 2);
-    const tarjeta = k.add([
-      k.rect(226, 24, { radius: 6 }),
-      k.pos(10 + columna * 234, 52 + fila * 26),
-      k.color(ganado ? k.rgb(60, 45, 20) : k.rgb(40, 48, 66)),
-      k.outline(2, ganado ? COLOR_DORADO : k.rgb(70, 80, 100)),
-    ]);
-    tarjeta.add([
-      k.sprite("trofeo"),
-      k.pos(15, 12),
-      k.anchor("center"),
-      k.scale(1.8),
-      // color() multiplica el dibujo: gris oscuro = trofeo "apagado"
-      k.color(ganado ? k.rgb(255, 255, 255) : k.rgb(70, 70, 80)),
-    ]);
-    tarjeta.add([k.text(oculto ? "???" : logro.nombre, { size: 10 }), k.pos(32, 2), k.color(ganado ? COLOR_DORADO : k.rgb(150, 160, 180))]);
-    tarjeta.add([k.text(oculto ? "Logro secreto" : logro.descripcion, { size: 8 }), k.pos(32, 13), k.color(ganado ? COLOR_TEXTO : k.rgb(120, 130, 150))]);
-  });
+  function dibujarPagina() {
+    for (const o of objetos) o.destroy();
+    objetos = [];
+    LOGROS.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).forEach((logro, numero) => {
+      const ganado = datosJuego.logros.includes(logro.id);
+      const oculto = logro.secreto && !ganado;
+      const columna = numero % 2;
+      const fila = Math.floor(numero / 2);
+      const tarjeta = k.add([
+        k.rect(226, 32, { radius: 6 }),
+        k.pos(10 + columna * 234, 58 + fila * 36),
+        k.color(ganado ? k.rgb(60, 45, 20) : k.rgb(40, 48, 66)),
+        k.outline(2, ganado ? COLOR_DORADO : k.rgb(70, 80, 100)),
+      ]);
+      tarjeta.add([
+        k.sprite("trofeo"), k.pos(16, 16), k.anchor("center"), k.scale(2),
+        // color() multiplica el dibujo: gris oscuro = trofeo "apagado"
+        k.color(ganado ? k.rgb(255, 255, 255) : k.rgb(70, 70, 80)),
+      ]);
+      tarjeta.add([k.text(oculto ? "???" : logro.nombre, { size: 12 }), k.pos(34, 3), k.color(ganado ? COLOR_DORADO : k.rgb(150, 160, 180))]);
+      tarjeta.add([k.text(oculto ? "Logro secreto" : logro.descripcion, { size: 9 }), k.pos(34, 18), k.color(ganado ? COLOR_TEXTO : k.rgb(120, 130, 150))]);
+      objetos.push(tarjeta);
+    });
+    if (paginas > 1) {
+      objetos.push(k.add([k.text("Página " + (pagina + 1) + " de " + paginas + "   (← →)", { size: 11 }), k.pos(240, 314), k.anchor("center"), k.color(160, 180, 210)]));
+    }
+  }
+  function cambiarPagina(cambio) {
+    pagina = (pagina + cambio + paginas) % paginas;
+    dibujarPagina();
+  }
+  dibujarPagina();
+  if (paginas > 1) {
+    crearBoton("<", 60, 340, 60, () => cambiarPagina(-1));
+    crearBoton(">", 420, 340, 60, () => cambiarPagina(1));
+    k.onKeyPress("left", () => cambiarPagina(-1));
+    k.onKeyPress("right", () => cambiarPagina(1));
+  }
 
-  crearBoton("Volver (0)", 240, 336, 160, () => irA("acuario"));
+  crearBoton("Volver (0)", 240, 340, 160, () => irA("acuario"));
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
+});
+
+// ===== 8g. LIBRO DEL AJOLOTE: DATOS CURIOSOS Y LEYENDAS =====
+// Cada página es una ficha. tipo: "dato" (es real) o "leyenda" (un mito o historia).
+// "dibujo" es el sprite que sale en la hoja izquierda.
+// 💡 Para agregar una página: agrega otra ficha a la lista.
+const LIBRO = [
+  { tipo: "dato", titulo: "¿Pez o anfibio?", dibujo: "ajolote-rosa-adulto",
+    texto: "Aunque en inglés le dicen \"pez que camina\", el ajolote no es un pez: es un anfibio, pariente de las salamandras y las ranas." },
+  { tipo: "dato", titulo: "Siempre joven", dibujo: "ajolote-rosa-larva",
+    texto: "Es neoténico: se queda toda la vida con rasgos de larva, como sus branquias de plumero y la aleta de la espalda. Aun así crece y puede tener crías." },
+  { tipo: "dato", titulo: "Su superpoder", dibujo: "corazon",
+    texto: "Si pierde una pata, le vuelve a crecer completa: con huesos, músculos y nervios. También regenera la cola y partes del corazón, de la médula espinal y de los ojos." },
+  { tipo: "dato", titulo: "Respira de tres formas", dibujo: "ajolote-salvaje-adulto",
+    texto: "Respira con sus branquias, a través de la piel y con pulmones. Por eso a veces sube a la superficie a tomar una bocanada de aire." },
+  { tipo: "dato", titulo: "Un solo hogar", dibujo: "trajinera",
+    texto: "En libertad solo vive en los canales de Xochimilco, al sur de la Ciudad de México. Antes también vivía en el lago de Chalco, que se secó." },
+  { tipo: "dato", titulo: "En peligro crítico", dibujo: "basura",
+    texto: "Está en peligro crítico de extinción. Le hacen daño el agua sucia, la basura, la ciudad que crece y peces que no son de ahí, como la carpa y la tilapia, que se comen sus huevos y crías." },
+  { tipo: "dato", titulo: "Agua fresquita", dibujo: "ajolote-dorado-adulto",
+    texto: "Vive mejor en agua fresca, de 16 a 18 grados. Si el agua se calienta mucho se estresa y se puede enfermar. Por eso su pecera nunca va al sol." },
+  { tipo: "dato", titulo: "Se traga la comida", dibujo: "lombriz",
+    texto: "Sus dientes son tan pequeñitos que no sirven para masticar. Abre la boca de golpe, el agua entra como aspiradora y se traga la presa entera." },
+  { tipo: "dato", titulo: "De muchos colores", dibujo: "ajolote-melanoide-adulto",
+    texto: "Los salvajes son café verdoso con manchitas, para esconderse en el fondo. Los rosados, dorados y negros casi siempre nacen en criaderos." },
+  { tipo: "dato", titulo: "Un genoma gigante", dibujo: "estrella",
+    texto: "Su información genética es enorme: unas diez veces más grande que la de una persona. Los científicos la estudian para entender cómo se regenera." },
+  { tipo: "dato", titulo: "En tu cartera", dibujo: "moneda",
+    texto: "El billete de 50 pesos de México tiene un ajolote nadando entre las chinampas de Xochimilco." },
+  { tipo: "dato", titulo: "Chinampas refugio", dibujo: "flores",
+    texto: "En algunas chinampas limpian el agua de los canales con plantas que la filtran. Son refugios donde el ajolote puede vivir y tener crías a salvo." },
+  { tipo: "dato", titulo: "¿Cuánto vive?", dibujo: "trofeo",
+    texto: "En un acuario bien cuidado, con agua limpia y fría, un ajolote puede vivir de 10 a 15 años." },
+  { tipo: "dato", titulo: "Su primo, el achoque", dibujo: "ajolote-salvaje-larva",
+    texto: "En el lago de Pátzcuaro, Michoacán, vive un pariente del ajolote: el achoque. Unas monjas de ahí lo crían para que no desaparezca." },
+  { tipo: "leyenda", titulo: "El nombre axólotl", dibujo: "ajolote-rosa-adulto",
+    texto: "Viene del náhuatl. \"Atl\" es agua, y \"xólotl\" se traduce como perro, monstruo o el nombre del dios Xólotl. Por eso le dicen \"perro de agua\" o \"monstruo de agua\"." },
+  { tipo: "leyenda", titulo: "Xólotl huye (1)", dibujo: "estrella",
+    texto: "Un mito mexica cuenta que, para que el Sol se moviera por el cielo, los dioses tenían que sacrificarse. Pero Xólotl tenía miedo de morir... y huyó." },
+  { tipo: "leyenda", titulo: "Xólotl huye (2)", dibujo: "ajolote-dorado-larva",
+    texto: "Para esconderse se convirtió en una planta de maíz, luego en un maguey, y al final se lanzó al agua convertido en ajolote. Ahí, dice la historia, lo encontraron." },
+  { tipo: "leyenda", titulo: "El dios del atardecer", dibujo: "ajolote-melanoide-larva",
+    texto: "Xólotl era el dios del atardecer y gemelo de Quetzalcóatl. Acompañaba a las almas en su viaje al Mictlán, el mundo de los muertos, junto a un perro xoloitzcuintle." },
+  { tipo: "leyenda", titulo: "En el mercado antiguo", dibujo: "cofre",
+    texto: "Los mexicas pescaban ajolotes en los lagos y los vendían en los mercados de Tenochtitlan. Hoy está prohibido sacarlos de su hogar: hay que protegerlos." },
+  { tipo: "leyenda", titulo: "Un símbolo de hoy", dibujo: "corona",
+    texto: "El ajolote se volvió un símbolo de la Ciudad de México y de la lucha por cuidar sus aguas. Cuidar a tu ajolote es un pedacito de esa historia." },
+];
+
+escena("libro", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
+  let pagina = 0;
+  let contenido = [];
+  let volteando = false;
+
+  // --- El libro abierto: tapa café y dos hojas color crema ---
+  const colorTapa = k.rgb(110, 66, 40);
+  const colorHoja = k.rgb(246, 236, 210);
+  const colorHojaSombra = k.rgb(222, 208, 176);
+  const colorTinta = k.rgb(70, 46, 26);
+  const colorDato = k.rgb(60, 150, 140);
+  const colorLeyenda = k.rgb(140, 90, 190);
+  k.add([k.rect(452, 292, { radius: 12 }), k.pos(240, 168), k.anchor("center"), k.color(colorTapa), k.outline(3, k.rgb(70, 40, 22))]);
+  k.add([k.rect(210, 274, { radius: 4 }), k.pos(133, 168), k.anchor("center"), k.color(colorHoja)]);
+  k.add([k.rect(210, 274, { radius: 4 }), k.pos(347, 168), k.anchor("center"), k.color(colorHoja)]);
+  k.add([k.rect(8, 274), k.pos(240, 168), k.anchor("center"), k.color(colorHojaSombra)]); // el lomo
+
+  // --- Lo que va en las hojas (se vuelve a dibujar en cada página) ---
+  function dibujarPagina() {
+    for (const o of contenido) o.destroy();
+    contenido = [];
+    const entrada = LIBRO[pagina];
+    const esDato = entrada.tipo === "dato";
+    // Hoja izquierda: etiqueta e ilustración que flota
+    const etiqueta = k.add([k.rect(120, 22, { radius: 11 }), k.pos(133, 56), k.anchor("center"), k.color(esDato ? colorDato : colorLeyenda)]);
+    etiqueta.add([k.text(esDato ? "DATO CURIOSO" : "LEYENDA", { size: 11 }), k.anchor("center")]);
+    contenido.push(etiqueta);
+    const escala = entrada.dibujo.startsWith("ajolote") ? 5 : entrada.dibujo === "trajinera" ? 3.5 : 6;
+    contenido.push(k.add([
+      k.sprite(entrada.dibujo, entrada.dibujo.startsWith("ajolote") ? { anim: "nadar" } : {}),
+      k.pos(133, 160), k.anchor("center"), k.scale(escala),
+      { update() { this.pos = k.vec2(133, 160 + Math.sin(k.time() * 2) * 5); } },
+    ]));
+    contenido.push(k.add([k.text("Pág. " + (pagina + 1) + " de " + LIBRO.length, { size: 10 }), k.pos(133, 290), k.anchor("center"), k.color(colorTinta)]));
+    // Hoja derecha: título y texto
+    contenido.push(k.add([k.text(entrada.titulo, { size: 15, width: 186, align: "center" }), k.pos(347, 56), k.anchor("center"), k.color(colorTinta)]));
+    contenido.push(k.add([k.rect(150, 2), k.pos(347, 76), k.anchor("center"), k.color(colorHojaSombra)]));
+    contenido.push(k.add([k.text(entrada.texto, { size: 11, width: 186, align: "left", lineSpacing: 3 }), k.pos(254, 88), k.anchor("topleft"), k.color(colorTinta)]));
+    // Esta página ya la leíste
+    if (!datosJuego.paginasLeidas.includes(pagina)) {
+      datosJuego.paginasLeidas.push(pagina);
+      guardarPartida();
+      revisarLogros();
+    }
+  }
+
+  // --- Pasar la hoja: una hoja crema gira sobre el lomo ---
+  function pasarHoja(cambio) {
+    if (volteando) return;
+    volteando = true;
+    sonarClick();
+    const hoja = k.add([k.rect(210, 274, { radius: 4 }), k.pos(240, 168), k.anchor(cambio > 0 ? "left" : "right"), k.color(colorHoja), k.scale(1, 1), k.z(50), k.timer()]);
+    hoja.tween(1, -1, 0.4, (v) => {
+      hoja.scale = k.vec2(v, 1);
+      hoja.color = colorHoja.lerp(colorHojaSombra, 1 - Math.abs(v)); // se oscurece al estar de canto
+    }, k.easings.easeInOutQuad).onEnd(() => {
+      hoja.destroy();
+      volteando = false;
+    });
+    hoja.wait(0.2, () => {
+      pagina = (pagina + cambio + LIBRO.length) % LIBRO.length;
+      dibujarPagina();
+    });
+  }
+  dibujarPagina();
+
+  crearBoton("< Anterior", 92, 338, 130, () => pasarHoja(-1));
+  crearBoton("Volver (0)", 240, 338, 120, () => irA("acuario"));
+  crearBoton("Siguiente >", 388, 338, 130, () => pasarHoja(1));
+  k.onKeyPress("left", () => pasarHoja(-1));
+  k.onKeyPress("right", () => pasarHoja(1));
   k.onKeyPress("0", () => irA("acuario"));
   k.onKeyPress("escape", () => irA("acuario"));
 });
@@ -3847,7 +4241,8 @@ escena("tienda", () => {
     const tipo = PESTANAS[pestana].id;
     return ARTICULOS.filter((a) => {
       const esDeAqui = tipo === "pecera" ? (a.tipo === "arena" || a.tipo === "agua") : a.tipo === tipo;
-      return esDeAqui && (!a.secreto || datosJuego.bufonDesbloqueado);
+      // Los secretos aparecen cuando ya los ganaste (al ganarlos quedan en "comprados")
+      return esDeAqui && (!a.secreto || datosJuego.comprados.includes(a.id));
     });
   }
 
