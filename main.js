@@ -159,6 +159,15 @@ const datosJuego = {
   comprados: [],              // ids de lo que ya compraste
   sombreroPuesto: null,       // id del sombrero que trae puesto (o null)
   decoracionesPuestas: [],    // ids de las decoraciones en la pecera
+  arenaPuesta: "dorada",      // color de la arena de la pecera
+  aguaPuesta: "azul",         // color del agua de la pecera
+  // --- Árbol de monedas ---
+  arbolNivel: 0,              // 0 = no lo has comprado
+  monedasArbol: 0,            // monedas colgando, listas para cosechar
+  segundosArbol: 0,           // tiempo para la siguiente moneda del árbol
+  // --- Secretos ---
+  bufonDesbloqueado: false,   // easter egg de las cartas
+  vioFantasma: false,         // easter egg de 1 en 100,000
   // --- Monedas que caen en la pecera ---
   segundosMoneda: 0,          // segundos que llevamos esperando la siguiente moneda
   saludosParaMoneda: 0,       // saludos dados durante esta espera (máximo 3)
@@ -239,6 +248,34 @@ function monedasMemorama(movimientos) {
 // así 1 minuto real = 1 hora del juego. Antes de entregar, regrésalo a 1.
 const VELOCIDAD_DEL_TIEMPO = 1;
 
+// ===== ÁRBOL DE MONEDAS =====
+// Se compra en la tienda, se planta en la pecera y da monedas con el tiempo.
+// Cada mejora da monedas más seguido y puede guardar más antes de llenarse.
+// (nivel 0 = no comprado; "precio" = lo que cuesta llegar a ese nivel)
+const NIVELES_ARBOL = [
+  null,
+  { minutos: 20, maximo: 3, precio: 8 },
+  { minutos: 15, maximo: 5, precio: 10 },
+  { minutos: 10, maximo: 8, precio: 15 },
+  { minutos: 7, maximo: 12, precio: 22 },
+  { minutos: 5, maximo: 20, precio: 30 },
+];
+const NIVEL_MAXIMO_ARBOL = NIVELES_ARBOL.length - 1;
+
+// ===== COLORES DE LA PECERA (se compran en la tienda) =====
+const ARENAS = {
+  dorada:    { arena: [222, 196, 140], oscura: [196, 168, 112], clara: [240, 222, 178] },
+  blanca:    { arena: [236, 233, 224], oscura: [206, 202, 192], clara: [252, 252, 246] },
+  volcanica: { arena: [62, 58, 68],    oscura: [40, 37, 46],    clara: [96, 92, 104] },
+  rosa:      { arena: [240, 188, 200], oscura: [214, 158, 172], clara: [252, 216, 224] },
+};
+const AGUAS = {
+  azul:       { arriba: [95, 180, 220],  abajo: [38, 108, 165] },
+  turquesa:   { arriba: [90, 214, 210],  abajo: [26, 128, 140] },
+  xochimilco: { arriba: [112, 172, 122], abajo: [38, 94, 70] },
+  morada:     { arriba: [156, 136, 224], abajo: [58, 42, 128] },
+};
+
 // ¿Cuántos segundos hay que esperar para la siguiente moneda?
 function segundosDeEspera() {
   const minutos = datosJuego.saludosParaMoneda >= SALUDOS_PARA_ACELERAR
@@ -260,6 +297,20 @@ function simular(segundos) {
   while (datosJuego.segundosMancha >= MINUTOS_ENTRE_MANCHAS * 60) {
     datosJuego.segundosMancha -= MINUTOS_ENTRE_MANCHAS * 60;
     datosJuego.manchas = Math.min(MAXIMO_MANCHAS, datosJuego.manchas + 1);
+  }
+
+  // El árbol de monedas también da monedas (aunque el juego esté cerrado)
+  if (datosJuego.arbolNivel > 0) {
+    const nivel = NIVELES_ARBOL[datosJuego.arbolNivel];
+    if (datosJuego.monedasArbol >= nivel.maximo) {
+      datosJuego.segundosArbol = 0; // lleno: espera a que lo cosechen
+    } else {
+      datosJuego.segundosArbol += segundos;
+      while (datosJuego.segundosArbol >= nivel.minutos * 60 && datosJuego.monedasArbol < nivel.maximo) {
+        datosJuego.segundosArbol -= nivel.minutos * 60;
+        datosJuego.monedasArbol++;
+      }
+    }
   }
 
   // Caen monedas
@@ -464,14 +515,43 @@ function estaEnPecera(punto) {
 // ===== 3. CATÁLOGO DE LA TIENDA =====
 // Cada artículo es una "ficha" con sus datos.
 // Para agregar uno nuevo: dibuja su sprite (sección 4) y agrega su ficha aquí.
+// tipo: "sombrero" (uno a la vez), "decoracion" (varias), "arena" y "agua" (uno a la vez).
+// precio 0 = ya lo tienes desde el principio. "secreto: true" = no sale en la tienda
+// hasta que lo desbloqueas.
 const ARTICULOS = [
-  { id: "fiesta",   nombre: "Gorro fiesta", tipo: "sombrero",   precio: 2 },
-  { id: "copa",     nombre: "Sombrero copa", tipo: "sombrero",  precio: 3 },
-  { id: "corona",   nombre: "Corona",       tipo: "sombrero",   precio: 5 },
-  { id: "tronco",   nombre: "Tronco",       tipo: "decoracion", precio: 2, x: 300 * ESTIRAR_X },
-  { id: "cofre",    nombre: "Cofre",        tipo: "decoracion", precio: 3, x: 400 * ESTIRAR_X },
-  { id: "castillo", nombre: "Castillo",     tipo: "decoracion", precio: 5, x: 105 * ESTIRAR_X },
+  // Sombreros
+  { id: "fiesta",   nombre: "Gorro fiesta",  tipo: "sombrero",   precio: 2 },
+  { id: "mono",     nombre: "Moño",          tipo: "sombrero",   precio: 2 },
+  { id: "gorra",    nombre: "Gorra",         tipo: "sombrero",   precio: 3 },
+  { id: "copa",     nombre: "Sombrero copa", tipo: "sombrero",   precio: 3 },
+  { id: "flores",   nombre: "Corona flores", tipo: "sombrero",   precio: 4 },
+  { id: "corona",   nombre: "Corona",        tipo: "sombrero",   precio: 5 },
+  { id: "charro",   nombre: "Sombrero",      tipo: "sombrero",   precio: 6 },
+  { id: "bufon",    nombre: "Gorro bufón",   tipo: "sombrero",   precio: 0, secreto: true },
+  // Decoraciones (x = dónde va en la pecera)
+  { id: "piedraLuna", nombre: "Piedra luna", tipo: "decoracion", precio: 2, x: 42 * ESTIRAR_X },
+  { id: "concha",   nombre: "Concha",        tipo: "decoracion", precio: 2, x: 205 * ESTIRAR_X },
+  { id: "tronco",   nombre: "Tronco",        tipo: "decoracion", precio: 2, x: 300 * ESTIRAR_X },
+  { id: "coral",    nombre: "Coral",         tipo: "decoracion", precio: 3, x: 250 * ESTIRAR_X },
+  { id: "cofre",    nombre: "Cofre",         tipo: "decoracion", precio: 3, x: 400 * ESTIRAR_X },
+  { id: "ancla",    nombre: "Ancla",         tipo: "decoracion", precio: 4, x: 355 * ESTIRAR_X },
+  { id: "castillo", nombre: "Castillo",      tipo: "decoracion", precio: 5, x: 105 * ESTIRAR_X },
+  // Arena
+  { id: "dorada",    nombre: "Arena dorada",    tipo: "arena", precio: 0 },
+  { id: "blanca",    nombre: "Arena blanca",    tipo: "arena", precio: 3 },
+  { id: "rosa",      nombre: "Arena rosa",      tipo: "arena", precio: 4 },
+  { id: "volcanica", nombre: "Arena volcánica", tipo: "arena", precio: 5 },
+  // Agua
+  { id: "azul",       nombre: "Agua azul",       tipo: "agua", precio: 0 },
+  { id: "turquesa",   nombre: "Agua turquesa",   tipo: "agua", precio: 4 },
+  { id: "xochimilco", nombre: "Agua Xochimilco", tipo: "agua", precio: 5 },
+  { id: "morada",     nombre: "Agua morada",     tipo: "agua", precio: 6 },
 ];
+
+// ¿Ya es tuyo? (lo compraste, o es gratis desde el principio)
+function loTienes(articulo) {
+  return articulo.precio === 0 || datosJuego.comprados.includes(articulo.id);
+}
 
 // ===== 4. SPRITES HECHOS CON CÓDIGO =====
 // Cada letra es un píxel de color, como un dibujo en papel cuadriculado.
@@ -732,6 +812,83 @@ const dibujoTrajinera = [
   "..MMMMMMMMMMMMMMMMMMMM..",
 ];
 
+// --- Sombreros nuevos ---
+const dibujoMono = [
+  "HH...HH",
+  "HHH.HHH",
+  ".HHRHH.",
+  "HHH.HHH",
+  "HH...HH",
+];
+const dibujoGorra = [
+  "...BBBB....",
+  "..BBBBBB...",
+  "..BBWBBB...",
+  "..BBBBBBBBB",
+];
+const dibujoCharro = [
+  "....MMM....",
+  "...MCCCM...",
+  "...MYYYM...",
+  ".MMMMMMMMM.",
+  "MCCCCCCCCCM",
+  ".MMMMMMMMM.",
+];
+const dibujoFlores = [
+  "H.Y.H.Y.H",
+  "HGYGHGYGH",
+  ".GGGGGGG.",
+];
+// Gorro de bufón: SECRETO (se gana con el easter egg de las cartas)
+const dibujoBufon = [
+  "O...O...O",
+  "Z...Y...B",
+  "ZZ.YYY.BB",
+  ".ZZYYYBB.",
+  ".ZZZYBBB.",
+  "OOOOOOOOO",
+];
+
+// --- Decoraciones nuevas ---
+const dibujoConcha = [
+  "...LLL...",
+  "..LHLHL..",
+  ".LHLHLHL.",
+  "LHLHLHLHL",
+  "LLLLLLLLL",
+  "...LLL...",
+];
+const dibujoCoral = [
+  "R...R...R",
+  "R.R.R.R.R",
+  "RRR.RRR.R",
+  ".RR..R.RR",
+  "..RR.RRR.",
+  "...RRR...",
+  "....R....",
+  "...RRR...",
+];
+const dibujoAncla = [
+  "...SSS...",
+  "...S.S...",
+  "...SSS...",
+  "....S....",
+  ".SSSSSSS.",
+  "....S....",
+  "S...S...S",
+  "SS..S..SS",
+  ".SSSSSSS.",
+  "...SSS...",
+];
+const dibujoPiedraLuna = [
+  "..XXXX...",
+  ".XXJXXX..",
+  "XXXXXAXX.",
+  "XJXXXXXXX",
+  "XXXXXJXXX",
+  ".XXXXXXX.",
+];
+
 // --- Decoraciones de la pecera ---
 const dibujoTronco = [
   "......G.........",
@@ -867,6 +1024,8 @@ const dibujosSimples = {
   lombriz: dibujoLombriz, gusanoSangre: dibujoGusanoSangre, artemia: dibujoArtemia,
   mancha: dibujoMancha, basura: dibujoBasura, miga: dibujoMiga, trofeo: dibujoTrofeo,
   estrella: dibujoEstrella, trajinera: dibujoTrajinera,
+  mono: dibujoMono, gorra: dibujoGorra, charro: dibujoCharro, flores: dibujoFlores, bufon: dibujoBufon,
+  concha: dibujoConcha, coral: dibujoCoral, ancla: dibujoAncla, piedraLuna: dibujoPiedraLuna,
   corazon: dibujoCorazon, moneda: dibujoMoneda,
   fiesta: dibujoFiesta, copa: dibujoCopa, corona: dibujoCorona,
   tronco: dibujoTronco, cofre: dibujoCofre, castillo: dibujoCastillo,
@@ -1281,6 +1440,12 @@ const LOGROS = [
     cumple: () => etapaActual() !== "larva" },
   { id: "adulto", nombre: "¡Ya es adulto!", descripcion: "Que llegue a adulto",
     cumple: () => etapaActual() === "adulto" },
+  { id: "granjero", nombre: "Granjero", descripcion: "Mejora el árbol de monedas al máximo",
+    cumple: () => datosJuego.arbolNivel >= NIVEL_MAXIMO_ARBOL },
+  { id: "comodin", nombre: "Comodín", descripcion: "Encontraste la mano secreta", secreto: true,
+    cumple: () => datosJuego.bufonDesbloqueado },
+  { id: "fantasma", nombre: "¿Lo viste?", descripcion: "Algo muy raro pasó en la pecera...", secreto: true,
+    cumple: () => datosJuego.vioFantasma },
   { id: "dia3", nombre: "3 días juntos", descripcion: "Cuídalo hasta el día 3",
     cumple: () => diasVivo() >= 3 },
   { id: "dia7", nombre: "Una semana", descripcion: "Cuídalo hasta el día 7",
@@ -1400,6 +1565,129 @@ escena("inicio", () => {
   k.onKeyPress("space", empezar);
   k.onMousePress(empezar);
 });
+
+// ===== 7a. EASTER EGGS =====
+
+// --- Guiño a los juegos de cartas (como Balatro) ---
+// Sale una mano de cartas, se cuentan "fichas × multiplicador" y la primera vez
+// te regala el gorro de bufón (secreto). Las cartas son dibujos nuestros.
+function manoDeCartas() {
+  if (k.get("cartas").length) return; // ya está saliendo
+  const centro = k.getCamPos();
+  const capa = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(8, 14, 30), k.opacity(0), k.fixed(), k.z(400), k.timer(), "cartas"]);
+  capa.tween(0, 0.8, 0.3, (v) => { capa.opacity = v; });
+
+  // Cinco cartas de corazones: 10, J, Q, K y A (¡flor imperial!)
+  const RANGOS = ["10", "J", "Q", "K", "A"];
+  const cartas = RANGOS.map((rango) => ({ rango, pos: k.vec2(centro.x, 440), angulo: 0 }));
+  const blancoCarta = k.rgb(250, 247, 238);
+  const rojoCarta = k.rgb(214, 40, 70);
+  const bordeCarta = k.rgb(40, 36, 50);
+  const posRangoArriba = k.vec2(-17, -26);
+  const posRangoAbajo = k.vec2(17, 26);
+  const ORIGEN = k.vec2(0, 0);
+  k.add([
+    k.z(401),
+    "cartas",
+    {
+      draw() {
+        for (const carta of cartas) {
+          // Cada carta se dibuja movida y girada como un grupo
+          k.pushTransform();
+          k.pushTranslate(carta.pos);
+          k.pushRotate(carta.angulo);
+          k.drawRect({ pos: ORIGEN, width: 46, height: 66, anchor: "center", radius: 5, color: blancoCarta, outline: { width: 2, color: bordeCarta } });
+          k.drawText({ text: carta.rango, pos: posRangoArriba, size: 12, color: rojoCarta, anchor: "center" });
+          k.drawText({ text: carta.rango, pos: posRangoAbajo, size: 12, color: rojoCarta, anchor: "center" });
+          k.drawSprite({ sprite: "corazon", pos: ORIGEN, anchor: "center", scale: ESCALA_3 });
+          k.popTransform();
+        }
+      },
+    },
+  ]);
+  // Las cartas suben y se abren en abanico
+  cartas.forEach((carta, i) => {
+    capa.wait(0.15 + i * 0.1, () => {
+      sonarClick();
+      const desde = carta.pos;
+      const hasta = k.vec2(centro.x + (i - 2) * 52, 170 + Math.abs(i - 2) * 7);
+      capa.tween(0, 1, 0.35, (v) => {
+        carta.pos = desde.lerp(hasta, v);
+        carta.angulo = (i - 2) * 9 * v;
+      }, k.easings.easeOutBack);
+    });
+  });
+
+  // Textos que van saliendo (con un "pop")
+  function textoPop(texto, y, tam, color, retraso) {
+    capa.wait(retraso, () => {
+      const t = k.add([k.text(texto, { size: tam, align: "center" }), k.pos(centro.x, y), k.anchor("center"), k.color(color), k.scale(0), k.timer(), k.z(402), "cartas"]);
+      t.tween(0, 1, 0.35, (v) => { t.scale = k.vec2(v); }, k.easings.easeOutBack);
+      sonarClick();
+    });
+  }
+  textoPop("¡Flor imperial!", 82, 26, COLOR_DORADO, 0.9);
+  textoPop("100 fichas", 252, 18, k.rgb(90, 180, 255), 1.4);
+  textoPop("x 8 mult", 274, 18, k.rgb(255, 90, 90), 1.7);
+  textoPop("= 800", 304, 30, COLOR_DORADO, 2.1);
+  capa.wait(2.2, lanzarConfeti);
+
+  // La primera vez: ¡premio secreto!
+  if (!datosJuego.bufonDesbloqueado) {
+    capa.wait(2.6, () => {
+      datosJuego.bufonDesbloqueado = true;
+      if (!datosJuego.comprados.includes("bufon")) datosJuego.comprados.push("bufon");
+      guardarPartida();
+      revisarLogros();
+    });
+    textoPop("¡Ganaste el Gorro de bufón!\nPóntelo en la Tienda", 120, 14, COLOR_TEXTO, 2.7);
+  }
+
+  // Al final todo se desvanece
+  capa.wait(5.2, () => {
+    for (const cosa of k.get("cartas")) cosa.destroy();
+  });
+}
+
+// --- El ajolote fantasma (1 en 100,000) ---
+// Muy, muy rara vez, al entrar a la pecera, se oscurece todo, las luces
+// parpadean y cruza un ajolote fantasma. Nada de sustos de golpe: solo misterio.
+// 💡 Para PROBARLO pon PROBABILIDAD_FANTASMA = 1 (y regrésalo a 1 / 100000).
+const PROBABILIDAD_FANTASMA = 1 / 100000;
+function aparecerFantasma() {
+  const capa = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(4, 6, 16), k.opacity(0), k.fixed(), k.z(300), k.timer()]);
+  // Las luces parpadean y se va oscureciendo
+  capa.tween(0, 0.75, 1.2, (v) => { capa.opacity = v * (0.75 + Math.random() * 0.25); });
+  const fantasma = k.add([
+    k.sprite("ajolote-rosa-adulto", { frame: 0 }),
+    k.pos(PECERA.izq - 40, 170),
+    k.anchor("center"),
+    k.scale(3.5),
+    k.color(220, 235, 255),
+    k.opacity(0),
+    k.z(301),
+    k.timer(),
+  ]);
+  const susurro = k.add([k.text("...", { size: 16 }), k.pos(CENTRO_X, 250), k.anchor("center"), k.color(200, 215, 255), k.opacity(0), k.z(301)]);
+  capa.wait(1, () => {
+    // Cruza despacio, flotando
+    fantasma.tween(0, 1, 5, (v) => {
+      fantasma.pos = k.vec2(PECERA.izq - 40 + v * (PECERA.der - PECERA.izq + 80), 170 + Math.sin(v * 12) * 10);
+      fantasma.opacity = 0.45 * Math.sin(v * Math.PI); // aparece y desaparece
+      susurro.opacity = 0.7 * Math.sin(v * Math.PI);
+    });
+  });
+  capa.wait(6.2, () => {
+    datosJuego.vioFantasma = true;
+    guardarPartida();
+    revisarLogros();
+    capa.tween(capa.opacity, 0, 1, (v) => { capa.opacity = v; }).onEnd(() => {
+      capa.destroy();
+      fantasma.destroy();
+      susurro.destroy();
+    });
+  });
+}
 
 // ===== 7b. ESCENA: TU NUEVO AJOLOTE (nombre y color) =====
 // Ponerle nombre y elegir su color hace que se sienta TUYO.
@@ -1567,9 +1855,12 @@ escena("acuario", () => {
   const posTemporal = k.vec2(0, 0); // se reutiliza para dibujar muchas cosas
   const colorBurbuja = k.rgb(200, 240, 255);
   const colorVidrio = k.rgb(190, 230, 255);
-  const colorArena = k.rgb(222, 196, 140);
-  const colorArenaOscura = k.rgb(196, 168, 112);
-  const colorArenaClara = k.rgb(240, 222, 178);
+  // Arena y agua del color que elegiste en la tienda
+  const arenaElegida = ARENAS[datosJuego.arenaPuesta] || ARENAS.dorada;
+  const aguaElegida = AGUAS[datosJuego.aguaPuesta] || AGUAS.azul;
+  const colorArena = k.rgb(...arenaElegida.arena); // "..." reparte la lista [r, g, b]
+  const colorArenaOscura = k.rgb(...arenaElegida.oscura);
+  const colorArenaClara = k.rgb(...arenaElegida.clara);
   const colorPlanta = k.rgb(70, 160, 90);
   const colorPlanta2 = k.rgb(90, 185, 105);
   const colorBlanco = k.rgb(255, 255, 255);
@@ -1577,7 +1868,7 @@ escena("acuario", () => {
   const colorNoche = k.rgb(8, 16, 48);
   const colorAtardecer = k.rgb(255, 140, 80);
   // Agua: [arriba, abajo] de día y de noche (se mezclan según la hora)
-  const aguaDia = [k.rgb(95, 180, 220), k.rgb(38, 108, 165)];
+  const aguaDia = [k.rgb(...aguaElegida.arriba), k.rgb(...aguaElegida.abajo)];
   const aguaNoche = [k.rgb(30, 55, 105), k.rgb(10, 22, 55)];
   const rayoDia = k.rgb(255, 250, 215);
   const rayoNoche = k.rgb(170, 195, 255);
@@ -1723,6 +2014,96 @@ escena("acuario", () => {
       },
     },
   ]);
+
+  // --- Árbol de monedas (si lo compraste) ---
+  // Mientras más nivel, más grande. Las monedas que va dando cuelgan de la copa:
+  // tócalo para cosecharlas.
+  if (datosJuego.arbolNivel > 0) crearArbolDeMonedas();
+  function crearArbolDeMonedas() {
+    const nivel = datosJuego.arbolNivel;
+    const base = k.vec2(155 * ESTIRAR_X, ARENA_Y + 6);
+    const altoTronco = 20 + nivel * 6;
+    const radioCopa = 15 + nivel * 3;
+    const anchoTronco = 6 + nivel;
+    // 20 lugares fijos en la copa para colgar monedas (en espiral)
+    const lugaresMoneda = Array.from({ length: 20 }, (_, i) => {
+      const angulo = i * 2.4;
+      const distancia = radioCopa * 0.8 * Math.sqrt((i + 0.5) / 20);
+      return k.vec2(Math.cos(angulo) * distancia, Math.sin(angulo) * distancia * 0.8);
+    });
+    const colorTronco = k.rgb(120, 82, 48);
+    const colorCopa = k.rgb(56, 146, 78);
+    const colorCopa2 = k.rgb(84, 180, 98);
+    const posDibujo = k.vec2(0, 0);
+    const posTextoLleno = k.vec2(0, -altoTronco - radioCopa * 2 - 8);
+    const arbol = k.add([
+      k.rect(radioCopa * 2 + 8, altoTronco + radioCopa * 2), // zona para tocarlo (invisible)
+      k.opacity(0),
+      k.pos(base),
+      k.anchor("bot"),
+      k.area(),
+      k.z(-1),
+      "arbol",
+      {
+        draw() {
+          const t = k.time();
+          const meneo = Math.sin(t * 1.2) * 1.5; // se mece un poquito con el agua
+          // Tronco
+          posDibujo.x = -anchoTronco / 2;
+          posDibujo.y = -altoTronco;
+          k.drawRect({ pos: posDibujo, width: anchoTronco, height: altoTronco, color: colorTronco });
+          // Copa: tres bolitas de hojas
+          const centroY = -altoTronco - radioCopa * 0.7;
+          posDibujo.x = meneo - radioCopa * 0.55;
+          posDibujo.y = centroY + 4;
+          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.7, color: colorCopa });
+          posDibujo.x = meneo + radioCopa * 0.55;
+          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.7, color: colorCopa });
+          posDibujo.x = meneo;
+          posDibujo.y = centroY - 3;
+          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.85, color: colorCopa2 });
+          // Monedas colgando (giran)
+          for (let i = 0; i < datosJuego.monedasArbol; i++) {
+            posDibujo.x = meneo + lugaresMoneda[i].x;
+            posDibujo.y = centroY + lugaresMoneda[i].y;
+            const giro = Math.max(0.25, Math.abs(Math.cos(t * 3 + i)));
+            k.drawSprite({ sprite: "moneda", pos: posDibujo, anchor: "center", scale: k.vec2(1.4 * giro, 1.4) });
+          }
+          if (datosJuego.monedasArbol >= NIVELES_ARBOL[nivel].maximo) {
+            textoRapido("arbol-lleno", { text: "¡Lleno!", pos: posTextoLleno, size: 11, color: COLOR_DORADO, anchor: "center" });
+          }
+        },
+      },
+    ]);
+    arbol.onClick(() => {
+      const cuantas = datosJuego.monedasArbol;
+      if (cuantas === 0) {
+        mostrarMensaje("Da 1 moneda cada " + NIVELES_ARBOL[nivel].minutos + " min");
+        return;
+      }
+      sonarClick();
+      datosJuego.monedasArbol = 0;
+      datosJuego.monedas += cuantas;
+      guardarPartida();
+      revisarLogros();
+      k.add(crearTextoFlotante("+" + cuantas, base.x, base.y - altoTronco - radioCopa * 2, COLOR_DORADO));
+      // Las monedas vuelan al contador, una tras otra
+      const desde = k.vec2(base.x, base.y - altoTronco - radioCopa * 0.7);
+      const hasta = k.vec2(posIconoMoneda.x + 8, posIconoMoneda.y + 8);
+      for (let i = 0; i < Math.min(cuantas, 12); i++) {
+        k.wait(i * 0.07, () => {
+          const voladora = k.add([k.sprite("moneda"), k.pos(desde), k.anchor("center"), k.scale(1.6), k.z(150)]);
+          k.tween(0, 1, 0.55, (avance) => {
+            const punto = desde.lerp(hasta, avance);
+            voladora.pos = k.vec2(punto.x, punto.y - Math.sin(avance * Math.PI) * 50);
+          }, k.easings.easeInOutQuad).onEnd(() => {
+            voladora.destroy();
+            popContador = 1;
+          });
+        });
+      }
+    });
+  }
 
   // --- Paredes invisibles a los lados de la pecera ---
   k.add(crearPared(PECERA.izq, "izquierda"));
@@ -2116,6 +2497,9 @@ escena("acuario", () => {
   }
   avisoAusenciaMostrado = true;
 
+  // EASTER EGG (1 en 100,000): a veces, muy rara vez, pasa algo raro...
+  if (Math.random() < PROBABILIDAD_FANTASMA) k.wait(2, aparecerFantasma);
+
   // De noche, la primera vez te contamos un dato real
   if (factorNoche() > 0.5 && !avisoNocheMostrado) {
     avisoNocheMostrado = true;
@@ -2154,7 +2538,7 @@ escena("acuario", () => {
     const punto = k.mousePos();
     if (!estaEnPecera(punto)) return;
     // Si tocaste una mancha, una moneda o al ajolote, eso tiene su propia acción
-    const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros"]
+    const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros", "arbol", "zonaContador"]
       // (las monedas que vuelan y las manchas que se limpian ya no tienen área: se saltan)
       .some((tag) => k.get(tag).some((cosa) => cosa.isHovering && cosa.isHovering()));
     if (tocoAlgo) return;
@@ -2252,6 +2636,19 @@ escena("acuario", () => {
   const colorAlerta = k.rgb(255, 70, 70);
   const colorFondoBarra = k.rgb(50, 50, 70);
   const posIconoMoneda = k.vec2(14, 38);
+
+  // EASTER EGG: toca 5 veces seguidas (en menos de 2.5 s) el contador de monedas...
+  const zonaContador = k.add([k.rect(80, 24), k.pos(10, 34), k.opacity(0), k.area(), k.z(101), "zonaContador"]);
+  let toquesContador = [];
+  zonaContador.onClick(() => {
+    const ahora = k.time();
+    toquesContador = toquesContador.filter((t) => ahora - t < 2.5);
+    toquesContador.push(ahora);
+    if (toquesContador.length >= 5) {
+      toquesContador = [];
+      manoDeCartas();
+    }
+  });
   const posTextoMonedas = k.vec2(34, 41);
   const posTextoReloj = k.vec2(100 * ESTIRAR_X, 41);
   const posTextoSaludos = k.vec2(290 * ESTIRAR_X, 41);
@@ -3373,26 +3770,28 @@ escena("logros", () => {
   ]);
 
   // Tarjetas en 2 columnas. Los que no has ganado se ven grises.
+  // Los SECRETOS no dicen qué son hasta que los ganas.
   LOGROS.forEach((logro, numero) => {
     const ganado = datosJuego.logros.includes(logro.id);
+    const oculto = logro.secreto && !ganado;
     const columna = numero % 2;
     const fila = Math.floor(numero / 2);
     const tarjeta = k.add([
-      k.rect(226, 27, { radius: 6 }),
-      k.pos(10 + columna * 234, 54 + fila * 29),
+      k.rect(226, 24, { radius: 6 }),
+      k.pos(10 + columna * 234, 52 + fila * 26),
       k.color(ganado ? k.rgb(60, 45, 20) : k.rgb(40, 48, 66)),
       k.outline(2, ganado ? COLOR_DORADO : k.rgb(70, 80, 100)),
     ]);
     tarjeta.add([
       k.sprite("trofeo"),
-      k.pos(16, 13),
+      k.pos(15, 12),
       k.anchor("center"),
-      k.scale(2),
+      k.scale(1.8),
       // color() multiplica el dibujo: gris oscuro = trofeo "apagado"
       k.color(ganado ? k.rgb(255, 255, 255) : k.rgb(70, 70, 80)),
     ]);
-    tarjeta.add([k.text(logro.nombre, { size: 11 }), k.pos(34, 2), k.color(ganado ? COLOR_DORADO : k.rgb(150, 160, 180))]);
-    tarjeta.add([k.text(logro.descripcion, { size: 9 }), k.pos(34, 15), k.color(ganado ? COLOR_TEXTO : k.rgb(120, 130, 150))]);
+    tarjeta.add([k.text(oculto ? "???" : logro.nombre, { size: 10 }), k.pos(32, 2), k.color(ganado ? COLOR_DORADO : k.rgb(150, 160, 180))]);
+    tarjeta.add([k.text(oculto ? "Logro secreto" : logro.descripcion, { size: 8 }), k.pos(32, 13), k.color(ganado ? COLOR_TEXTO : k.rgb(120, 130, 150))]);
   });
 
   crearBoton("Volver (0)", 240, 336, 160, () => irA("acuario"));
@@ -3403,28 +3802,71 @@ escena("logros", () => {
 // ===== 9. ESCENA DE LA TIENDA =====
 escena("tienda", () => {
   centrarDiseno480(); // diseño de 480 de ancho, centrado
-  k.add([k.text("TIENDA", { size: 30 }), k.pos(240, 22), k.anchor("center"), k.color(COLOR_DORADO)]);
-  const textoMonedas = k.add([k.text("", { size: 16 }), k.pos(240, 50), k.anchor("center")]);
-  const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 308), k.anchor("center"), k.timer()]);
+  // Pestañas de la tienda. "pecera" junta la arena y el agua.
+  const PESTANAS = [
+    { id: "sombrero", nombre: "Sombreros" },
+    { id: "decoracion", nombre: "Decoración" },
+    { id: "pecera", nombre: "Pecera" },
+    { id: "arbol", nombre: "Árbol" },
+  ];
+  const POR_PAGINA = 6;
+  let pestana = 0;
+  let pagina = 0;
+  let objetosPagina = []; // lo que se borra al cambiar de pestaña o página
 
+  const colorTarjeta = k.rgb(40, 60, 90);
+  const colorPuesto = k.rgb(50, 110, 70);
+  const colorPestana = k.rgb(30, 44, 70);
+
+  k.add([k.text("TIENDA", { size: 28 }), k.pos(240, 20), k.anchor("center"), k.color(COLOR_DORADO)]);
+  k.add([k.sprite("moneda"), k.pos(200, 46), k.anchor("center"), k.scale(2)]);
+  const textoMonedas = k.add([k.text("", { size: 16 }), k.pos(214, 46), k.anchor("left")]);
+  const textoMensaje = k.add([k.text("", { size: 13 }), k.pos(240, 318), k.anchor("center"), k.timer(), k.z(50)]);
   function mostrarMensaje(texto) {
     textoMensaje.text = texto;
-    textoMensaje.wait(2, () => { textoMensaje.text = ""; });
+    textoMensaje.wait(2.2, () => { textoMensaje.text = ""; });
   }
 
-  // ¿Qué dice la etiqueta de cada artículo?
+  // --- Botones de las pestañas ---
+  const botonesPestana = PESTANAS.map((p, i) => {
+    const boton = k.add([
+      k.rect(108, 24, { radius: 8 }), k.pos(63 + i * 118, 74), k.anchor("center"),
+      k.color(colorPestana), k.outline(2, COLOR_DORADO), k.area(), k.scale(1), k.timer(),
+    ]);
+    boton.texto = boton.add([k.text(p.nombre, { size: 13 }), k.anchor("center")]);
+    boton.onClick(() => {
+      sonarClick();
+      apachurrar(boton, 0.9);
+      cambiarPestana(i);
+    });
+    return boton;
+  });
+
+  // ¿Qué artículos van en la pestaña actual? (los secretos solo si ya los ganaste)
+  function articulosDePestana() {
+    const tipo = PESTANAS[pestana].id;
+    return ARTICULOS.filter((a) => {
+      const esDeAqui = tipo === "pecera" ? (a.tipo === "arena" || a.tipo === "agua") : a.tipo === tipo;
+      return esDeAqui && (!a.secreto || datosJuego.bufonDesbloqueado);
+    });
+  }
+
+  function estaPuesto(articulo) {
+    if (articulo.tipo === "sombrero") return datosJuego.sombreroPuesto === articulo.id;
+    if (articulo.tipo === "decoracion") return datosJuego.decoracionesPuestas.includes(articulo.id);
+    if (articulo.tipo === "arena") return datosJuego.arenaPuesta === articulo.id;
+    return datosJuego.aguaPuesta === articulo.id;
+  }
+
   function textoEstado(articulo) {
-    if (!datosJuego.comprados.includes(articulo.id)) return articulo.precio + " monedas";
-    const puesto = articulo.tipo === "sombrero"
-      ? datosJuego.sombreroPuesto === articulo.id
-      : datosJuego.decoracionesPuestas.includes(articulo.id);
-    return puesto ? "Quitar" : "Poner";
+    if (!loTienes(articulo)) return articulo.precio + " monedas";
+    if (estaPuesto(articulo)) return articulo.tipo === "arena" || articulo.tipo === "agua" ? "Puesto" : "Quitar";
+    return "Poner";
   }
 
-  // Al hacer click en un artículo: comprar, poner o quitar
+  // Al tocar un artículo: comprarlo (si no lo tienes) y ponerlo o quitarlo
   function usarArticulo(articulo) {
-    // 1) Si no lo tiene, intentamos comprarlo
-    if (!datosJuego.comprados.includes(articulo.id)) {
+    if (!loTienes(articulo)) {
       if (datosJuego.monedas < articulo.precio) {
         mostrarMensaje("Te faltan monedas. ¡Cuida y saluda a tu ajolote!");
         return;
@@ -3433,59 +3875,222 @@ escena("tienda", () => {
       datosJuego.comprados.push(articulo.id);
       mostrarMensaje("¡Compraste: " + articulo.nombre + "!");
     }
-    // 2) Ponerlo o quitarlo
     if (articulo.tipo === "sombrero") {
       // Solo un sombrero a la vez
       datosJuego.sombreroPuesto = datosJuego.sombreroPuesto === articulo.id ? null : articulo.id;
-    } else {
+    } else if (articulo.tipo === "decoracion") {
       const lista = datosJuego.decoracionesPuestas;
       const lugar = lista.indexOf(articulo.id);
       if (lugar >= 0) lista.splice(lugar, 1); // ya estaba: lo quitamos
       else lista.push(articulo.id);           // no estaba: lo ponemos
+    } else if (articulo.tipo === "arena") {
+      datosJuego.arenaPuesta = articulo.id;
+    } else {
+      datosJuego.aguaPuesta = articulo.id;
     }
-    actualizarTarjetas();
     revisarLogros();
     guardarPartida(); // las compras se guardan al instante
+    dibujarPagina();
   }
 
-  // --- Tarjetas de los artículos (2 filas de 3) ---
-  const tarjetas = ARTICULOS.map((articulo, numero) => {
-    const columna = numero % 3;
-    const fila = Math.floor(numero / 3);
-    const tarjeta = k.add([
-      k.rect(140, 105, { radius: 10 }),
-      k.pos(90 + columna * 150, 125 + fila * 118),
-      k.anchor("center"),
-      k.color(40, 60, 90),
-      k.outline(3, k.rgb(120, 160, 210)),
-      k.area(),
-      k.scale(1),
-      k.timer(),
-    ]);
-    // Hijos de la tarjeta: dibujo, nombre y estado
-    tarjeta.add([k.sprite(articulo.id), k.pos(0, -18), k.anchor("center"), k.scale(3)]);
-    tarjeta.add([k.text(articulo.nombre, { size: 13 }), k.pos(0, 22), k.anchor("center")]);
-    const etiqueta = tarjeta.add([k.text("", { size: 13 }), k.pos(0, 40), k.anchor("center"), k.color(COLOR_DORADO)]);
-    tarjeta.onClick(() => {
-      sonarClick();
-      apachurrar(tarjeta, 0.9);
-      usarArticulo(articulo);
-    });
-    return { tarjeta, etiqueta, articulo };
-  });
+  // --- Árbol de monedas: comprarlo o mejorarlo ---
+  function mejorarArbol() {
+    const siguiente = datosJuego.arbolNivel + 1;
+    if (siguiente > NIVEL_MAXIMO_ARBOL) return;
+    const precio = NIVELES_ARBOL[siguiente].precio;
+    if (datosJuego.monedas < precio) {
+      mostrarMensaje("Te faltan monedas para el árbol.");
+      return;
+    }
+    datosJuego.monedas -= precio;
+    datosJuego.arbolNivel = siguiente;
+    mostrarMensaje(siguiente === 1 ? "¡Plantaste el árbol en tu pecera!" : "¡Tu árbol subió a nivel " + siguiente + "!");
+    lanzarConfeti();
+    revisarLogros();
+    guardarPartida();
+    dibujarPagina();
+  }
 
-  // Actualizamos los textos SOLO cuando algo cambia (no en cada fotograma)
-  function actualizarTarjetas() {
-    textoMonedas.text = "Tus monedas: " + datosJuego.monedas;
-    for (const { tarjeta, etiqueta, articulo } of tarjetas) {
-      etiqueta.text = textoEstado(articulo);
-      const puesto = etiqueta.text === "Quitar";
-      tarjeta.color = puesto ? k.rgb(50, 110, 70) : k.rgb(40, 60, 90);
+  // Dibuja un arbolito (para la pestaña del árbol): más grande con más nivel
+  function crearDibujoArbol(x, y, nivel) {
+    const colorTronco = k.rgb(120, 82, 48);
+    const colorCopa = k.rgb(56, 146, 78);
+    const colorCopa2 = k.rgb(84, 180, 98);
+    const pos = k.vec2(0, 0);
+    return k.add([
+      k.pos(x, y),
+      {
+        draw() {
+          const n = Math.max(1, nivel);
+          const alto = 18 + n * 6;
+          const radio = 13 + n * 3;
+          const meneo = Math.sin(k.time() * 1.2) * 1.5;
+          pos.x = -(5 + n) / 2;
+          pos.y = -alto;
+          k.drawRect({ pos, width: 5 + n, height: alto, color: colorTronco, opacity: nivel === 0 ? 0.4 : 1 });
+          pos.x = meneo - radio * 0.55;
+          pos.y = -alto - radio * 0.7 + 4;
+          k.drawCircle({ pos, radius: radio * 0.7, color: colorCopa, opacity: nivel === 0 ? 0.4 : 1 });
+          pos.x = meneo + radio * 0.55;
+          k.drawCircle({ pos, radius: radio * 0.7, color: colorCopa, opacity: nivel === 0 ? 0.4 : 1 });
+          pos.x = meneo;
+          pos.y = -alto - radio * 0.7 - 3;
+          k.drawCircle({ pos, radius: radio * 0.85, color: colorCopa2, opacity: nivel === 0 ? 0.4 : 1 });
+          for (let i = 0; i < n + 1; i++) {
+            pos.x = meneo + Math.cos(i * 2.4) * radio * 0.5;
+            pos.y = -alto - radio * 0.7 + Math.sin(i * 2.4) * radio * 0.4;
+            k.drawSprite({ sprite: "moneda", pos, anchor: "center", scale: k.vec2(1.3 * Math.max(0.25, Math.abs(Math.cos(k.time() * 3 + i))), 1.3), opacity: nivel === 0 ? 0.4 : 1 });
+          }
+        },
+      },
+    ]);
+  }
+
+  // --- Dibuja la pestaña/página actual ---
+  function dibujarPagina() {
+    for (const objeto of objetosPagina) objeto.destroy();
+    objetosPagina = [];
+    textoMonedas.text = String(datosJuego.monedas);
+    botonesPestana.forEach((boton, i) => {
+      const activa = i === pestana;
+      boton.color = activa ? COLOR_DORADO : colorPestana;
+      boton.texto.color = activa ? COLOR_TEXTO_OSCURO : COLOR_TEXTO;
+    });
+
+    // Pestaña del árbol: una sola tarjeta grande
+    if (PESTANAS[pestana].id === "arbol") {
+      const nivel = datosJuego.arbolNivel;
+      const panel = k.add([k.rect(330, 196), k.pos(240, 196), k.anchor("center"), k.color(colorTarjeta), k.outline(3, k.rgb(120, 160, 210))]);
+      objetosPagina.push(panel);
+      objetosPagina.push(crearDibujoArbol(150, 250, nivel));
+      const titulo = nivel === 0 ? "Árbol de monedas" : "Árbol de monedas · Nivel " + nivel + " de " + NIVEL_MAXIMO_ARBOL;
+      panel.add([k.text(titulo, { size: 14 }), k.pos(0, -82), k.anchor("center"), k.color(COLOR_DORADO)]);
+      let detalle;
+      if (nivel === 0) {
+        detalle = "Se planta en tu pecera y da monedas\naunque el juego esté cerrado.\nTócalo para cosechar.";
+      } else {
+        const ahora = NIVELES_ARBOL[nivel];
+        detalle = "Ahora: 1 moneda cada " + ahora.minutos + " min\n(guarda hasta " + ahora.maximo + ")";
+        if (nivel < NIVEL_MAXIMO_ARBOL) {
+          const sig = NIVELES_ARBOL[nivel + 1];
+          detalle += "\n\nNivel " + (nivel + 1) + ": cada " + sig.minutos + " min\n(guarda hasta " + sig.maximo + ")";
+        }
+      }
+      panel.add([k.text(detalle, { size: 11, width: 190, align: "left" }), k.pos(-30, -60), k.anchor("topleft")]);
+      if (nivel < NIVEL_MAXIMO_ARBOL) {
+        const precio = NIVELES_ARBOL[nivel + 1].precio;
+        const textoBoton = (nivel === 0 ? "Comprar (1)  " : "Mejorar (1)  ") + precio;
+        objetosPagina.push(crearBoton(textoBoton, 280, 270, 170, mejorarArbol));
+        objetosPagina.push(k.add([k.sprite("moneda"), k.pos(352, 270), k.anchor("center"), k.scale(1.6)]));
+      } else {
+        panel.add([k.text("¡Nivel máximo!", { size: 15 }), k.pos(40, 74), k.anchor("center"), k.color(COLOR_DORADO)]);
+      }
+      return;
+    }
+
+    // Las demás pestañas: cuadrícula de 3 x 2 con páginas
+    const lista = articulosDePestana();
+    const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+    pagina = Math.min(pagina, paginas - 1);
+    const enEstaPagina = lista.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
+    enEstaPagina.forEach((articulo, numero) => {
+      const columna = numero % 3;
+      const fila = Math.floor(numero / 3);
+      const puesto = loTienes(articulo) && estaPuesto(articulo);
+      const tarjeta = k.add([
+        k.rect(132, 96, { radius: 10 }),
+        k.pos(95 + columna * 145, 142 + fila * 104),
+        k.anchor("center"),
+        k.color(puesto ? colorPuesto : colorTarjeta),
+        k.outline(3, articulo.secreto ? COLOR_DORADO : k.rgb(120, 160, 210)),
+        k.area(),
+        k.scale(0),
+        k.timer(),
+      ]);
+      // Aparecen con un rebote, una tras otra
+      tarjeta.wait(numero * 0.04, () => {
+        tarjeta.tween(0, 1, 0.25, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
+      });
+      // Dibujo: sprite para sombreros y decoraciones; muestra de color para arena y agua
+      if (articulo.tipo === "arena") {
+        const c = ARENAS[articulo.id];
+        tarjeta.add([k.rect(64, 26, { radius: 4 }), k.pos(0, -16), k.anchor("center"), k.color(...c.arena)]);
+        for (let i = 0; i < 6; i++) {
+          tarjeta.add([k.rect(4, 4), k.pos(-24 + i * 9, -20 + (i % 3) * 5), k.color(...(i % 2 ? c.oscura : c.clara))]);
+        }
+      } else if (articulo.tipo === "agua") {
+        const c = AGUAS[articulo.id];
+        tarjeta.add([k.rect(64, 13, { radius: 4 }), k.pos(0, -22), k.anchor("center"), k.color(...c.arriba)]);
+        tarjeta.add([k.rect(64, 13, { radius: 4 }), k.pos(0, -10), k.anchor("center"), k.color(...c.abajo)]);
+      } else {
+        tarjeta.add([k.sprite(articulo.id), k.pos(0, -16), k.anchor("center"), k.scale(3)]);
+      }
+      tarjeta.add([k.text(articulo.nombre, { size: 12 }), k.pos(0, 16), k.anchor("center")]);
+      tarjeta.add([k.text(textoEstado(articulo), { size: 12 }), k.pos(0, 33), k.anchor("center"), k.color(COLOR_DORADO)]);
+      tarjeta.add([k.text(String(numero + 1), { size: 10 }), k.pos(-56, -38), k.anchor("center"), k.color(130, 160, 200)]);
+      tarjeta.onClick(() => {
+        sonarClick();
+        apachurrar(tarjeta, 0.9);
+        usarArticulo(articulo);
+      });
+      tarjeta.articulo = articulo;
+      objetosPagina.push(tarjeta);
+    });
+
+    // Flechas y número de página (si hay más de una)
+    if (paginas > 1) {
+      const flecha = (texto, x, cambio) => {
+        const boton = k.add([
+          k.rect(22, 70, { radius: 8 }), k.pos(x, 194), k.anchor("center"), k.color(255, 200, 80),
+          k.outline(2, k.rgb(120, 70, 20)), k.area(), k.scale(1), k.timer(),
+        ]);
+        boton.add([k.text(texto, { size: 16 }), k.anchor("center"), k.color(COLOR_TEXTO_OSCURO)]);
+        boton.onClick(() => {
+          sonarClick();
+          apachurrar(boton, 0.85);
+          cambiarPagina(cambio);
+        });
+        objetosPagina.push(boton);
+      };
+      flecha("<", 12, -1);
+      flecha(">", 468, 1);
+      objetosPagina.push(k.add([k.text("Página " + (pagina + 1) + " de " + paginas, { size: 11 }), k.pos(240, 301), k.anchor("center"), k.color(160, 180, 210)]));
     }
   }
-  actualizarTarjetas();
 
-  crearBoton("Volver (0)", 240, 340, 160, () => irA("acuario"));
+  function cambiarPestana(i) {
+    pestana = (i + PESTANAS.length) % PESTANAS.length;
+    pagina = 0;
+    dibujarPagina();
+  }
+  function cambiarPagina(cambio) {
+    const paginas = Math.max(1, Math.ceil(articulosDePestana().length / POR_PAGINA));
+    pagina = (pagina + cambio + paginas) % paginas;
+    dibujarPagina();
+  }
+  dibujarPagina();
+
+  // --- Teclado (para los botones físicos) ---
+  // 1 a 6: artículo · ← →: página · ↑ ↓: pestaña · 0: volver
+  for (let i = 1; i <= 6; i++) {
+    k.onKeyPress(String(i), () => {
+      if (PESTANAS[pestana].id === "arbol") {
+        if (i === 1) mejorarArbol();
+        return;
+      }
+      const tarjeta = objetosPagina.find((o) => o.articulo && objetosPagina.filter((x) => x.articulo).indexOf(o) === i - 1);
+      if (tarjeta) {
+        sonarClick();
+        usarArticulo(tarjeta.articulo);
+      }
+    });
+  }
+  k.onKeyPress("left", () => cambiarPagina(-1));
+  k.onKeyPress("right", () => cambiarPagina(1));
+  k.onKeyPress("up", () => cambiarPestana(pestana - 1));
+  k.onKeyPress("down", () => cambiarPestana(pestana + 1));
+
+  crearBoton("Volver (0)", 240, 342, 160, () => irA("acuario"));
   k.onKeyPress("0", () => irA("acuario"));
   k.onKeyPress("escape", () => irA("acuario"));
 });

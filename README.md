@@ -38,7 +38,11 @@ para girar el celular.
 - **2 / Saludar** o click en el ajolote: se pone feliz.
 - **Click en las manchas**: limpias el agua.
 - **Monedas**: cae una cada 15 min (5 min si saludas 3 veces). Click para recogerla.
-- **3 / Tienda**: sombreros y decoraciones.
+- **3 / Tienda**: pestañas de **Sombreros**, **Decoración**, **Pecera** (color de arena y de agua)
+  y **Árbol**. Con teclas: 1–6 elige artículo, ← → cambia de página, ↑ ↓ cambia de pestaña.
+- **Árbol de monedas**: se compra en la tienda, se planta en la pecera y da monedas con el tiempo
+  (aunque el juego esté cerrado). Tócalo para cosechar. Tiene 5 niveles: cada mejora da monedas
+  más seguido y guarda más (ver `NIVELES_ARBOL` en `main.js`).
 - **5 / Trofeo** (esquina de la pecera): tus logros. Cada logro da 1 moneda.
 - **Día N** (arriba a la derecha): cuántos días lleva vivo tu ajolote.
 - **4 / Jugar**: abre el menú de **minijuegos** (elige con el dedo o con 1, 2, 3).
@@ -51,6 +55,15 @@ para girar el celular.
   y agua profunda), cuenta regresiva "3, 2, 1, ¡Ya!", marcador con barra de tiempo que se
   pone roja al final, chapuzones al atrapar o sacar algo, y un premio con 1 a 3 estrellas
   (y confeti si haces récord).
+
+## Secretos (¡no se lo digas a nadie!)
+
+- **Mano de cartas**: toca 5 veces seguidas el contador de monedas en la pecera. Es un guiño a los
+  juegos de cartas (como Balatro), con cartas dibujadas por nosotros. La primera vez te regala el
+  **gorro de bufón**.
+- **Ajolote fantasma**: 1 en 100,000 veces al entrar a la pecera. Para probarlo, pon
+  `PROBABILIDAD_FANTASMA = 1` en `main.js` y regrésalo a `1 / 100000` antes de entregar.
+- Los dos dan **logros secretos** que se ven como "???" hasta que los encuentras.
 
 ## Resolución y rendimiento
 
