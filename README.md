@@ -49,9 +49,12 @@ para girar el celular.
 
 ## Resolución y rendimiento
 
-- El juego "piensa" en 480 x 360 (4:3). La pantalla del tamagotchi, **800 x 600**, es el mismo
-  formato: se ve a pantalla completa, sin barras, dibujado píxel por píxel.
-- En pantallas de otro formato (16:9, celular, ventanas) se acomoda solo con barras a los lados.
+- El alto del juego es siempre 360 y el **ancho se adapta a la forma de la pantalla**
+  (de 4:3 a 16:9): **800 x 600** → 480 de ancho, **800 x 480** → 600 de ancho
+  (llena toda la pantalla), 16:9 → 640 de ancho.
+- La pecera se estira a lo ancho (plantas, decoraciones, barras y botones se reparten);
+  las demás pantallas (tienda, menús, minijuegos) se quedan centradas con la cámara.
+- Pantallas más angostas que 4:3 o más anchas que 16:9 llevan barras a los lados.
 - En celulares con pantalla densa no se dibuja a 3x, sino a lo necesario para ~800 de ancho.
 - Máximo 60 cuadros por segundo (en pantallas de 120/144 Hz no trabaja de más).
 - **Modo ligero automático**: si el dispositivo va a menos de 40 FPS, el juego apaga los adornos

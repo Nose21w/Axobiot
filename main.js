@@ -29,6 +29,22 @@
 // a pantalla completa, sin barras, todo 1.67 veces más grande.
 // En pantallas de otro formato (16:9, celular...) se agregan barras a los lados.
 
+// ===== ANCHO QUE SE ADAPTA A LA PANTALLA =====
+// El alto del juego siempre es 360. El ANCHO cambia según la forma de la pantalla:
+//   800 x 600 (4:3)  → 480 de ancho (como siempre)
+//   800 x 480 (5:3)  → 600 de ancho (¡llena toda la pantalla, sin barras!)
+//   1920 x 1080 (16:9) → 640 de ancho (el máximo)
+// La pecera se estira a lo ancho; las demás pantallas se quedan centradas.
+const ALTO_JUEGO = 360;
+function calcularAnchoJuego() {
+  const forma = (window.innerWidth / window.innerHeight) || (4 / 3);
+  const formaLimitada = Math.min(16 / 9, Math.max(4 / 3, forma));
+  return Math.round((ALTO_JUEGO * formaLimitada) / 2) * 2; // número par
+}
+const ANCHO_JUEGO = calcularAnchoJuego();
+const CENTRO_X = ANCHO_JUEGO / 2;
+const ESTIRAR_X = ANCHO_JUEGO / 480; // cuánto más ancha es la pecera que la original
+
 // ⚡ OPTIMIZACIÓN: RESOLUCIÓN INTERNA
 // Pintar millones de píxeles es lo más pesado para la tarjeta de video.
 // Los celulares tienen pantallas "densas" (2 o 3 píxeles reales por cada punto):
@@ -40,7 +56,7 @@ const ANCHO_MAXIMO_DIBUJO = 800; // la resolución nativa del tamagotchi
 function calcularDensidadDePixeles() {
   const densidadPantalla = window.devicePixelRatio || 1;
   // Qué tan ancha se ve el área del juego (4:3) en esta pantalla
-  const anchoDelJuego = Math.min(window.innerWidth, window.innerHeight * 4 / 3) || 480;
+  const anchoDelJuego = Math.min(window.innerWidth, window.innerHeight * ANCHO_JUEGO / ALTO_JUEGO) || ANCHO_JUEGO;
   return Math.max(1, Math.min(densidadPantalla, ANCHO_MAXIMO_DIBUJO / anchoDelJuego));
 }
 
@@ -48,8 +64,8 @@ function calcularDensidadDePixeles() {
 const k = kaplay({
   // ⚡ OPTIMIZACIÓN: global: false evita llenar el navegador de variables sueltas.
   global: false,
-  width: 480,          // tamaño "interno" del juego
-  height: 360,
+  width: ANCHO_JUEGO,  // tamaño "interno" del juego (el ancho se adapta, ver arriba)
+  height: ALTO_JUEGO,
   letterbox: true,     // se adapta a cualquier pantalla sin deformarse
   crisp: true,         // pixel art nítido, sin verse borroso
   background: [24, 32, 48],
@@ -436,7 +452,7 @@ function calcularLimpieza() {
 }
 
 // Medidas de la pecera
-const PECERA = { izq: 20, der: 460, arriba: 64, abajo: 300 };
+const PECERA = { izq: 20, der: ANCHO_JUEGO - 20, arriba: 64, abajo: 300 };
 const ARENA_Y = 280;
 
 // Revisa si un punto (como el mouse) está dentro de la pecera
@@ -452,9 +468,9 @@ const ARTICULOS = [
   { id: "fiesta",   nombre: "Gorro fiesta", tipo: "sombrero",   precio: 2 },
   { id: "copa",     nombre: "Sombrero copa", tipo: "sombrero",  precio: 3 },
   { id: "corona",   nombre: "Corona",       tipo: "sombrero",   precio: 5 },
-  { id: "tronco",   nombre: "Tronco",       tipo: "decoracion", precio: 2, x: 300 },
-  { id: "cofre",    nombre: "Cofre",        tipo: "decoracion", precio: 3, x: 400 },
-  { id: "castillo", nombre: "Castillo",     tipo: "decoracion", precio: 5, x: 105 },
+  { id: "tronco",   nombre: "Tronco",       tipo: "decoracion", precio: 2, x: 300 * ESTIRAR_X },
+  { id: "cofre",    nombre: "Cofre",        tipo: "decoracion", precio: 3, x: 400 * ESTIRAR_X },
+  { id: "castillo", nombre: "Castillo",     tipo: "decoracion", precio: 5, x: 105 * ESTIRAR_X },
 ];
 
 // ===== 4. SPRITES HECHOS CON CÓDIGO =====
@@ -1182,11 +1198,18 @@ let cambiandoEscena = false;
 function irA(nombre) {
   if (cambiandoEscena) return; // si ya se está cambiando, no lo repetimos
   cambiandoEscena = true;
-  const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(0), k.z(1000)]);
+  const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(0), k.z(1000), k.fixed()]);
   k.tween(0, 1, 0.16, (valor) => { telon.opacity = valor; }).onEnd(() => {
     cambiandoEscena = false;
     k.go(nombre);
   });
+}
+
+// Las pantallas diseñadas de 480 de ancho (tienda, menús, minijuegos...)
+// se quedan centradas: movemos la CÁMARA para que su centro (240)
+// quede en medio de la pantalla, aunque la pantalla sea más ancha.
+function centrarDiseno480() {
+  k.setCamPos(240, ALTO_JUEGO / 2);
 }
 
 // Usa escena("nombre", () => {...}) en lugar de k.scene(...):
@@ -1194,8 +1217,10 @@ function irA(nombre) {
 function escena(nombre, construir) {
   k.scene(nombre, (...datos) => {
     cambiandoEscena = false;
+    k.setCamPos(CENTRO_X, ALTO_JUEGO / 2); // cámara normal (cada escena puede moverla)
     construir(...datos);
-    const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(1), k.z(1000)]);
+    // fixed() = no se mueve con la cámara: siempre tapa toda la pantalla
+    const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(1), k.z(1000), k.fixed()]);
     k.tween(1, 0, 0.28, (valor) => { telon.opacity = valor; }).onEnd(() => telon.destroy());
   });
 }
@@ -1261,7 +1286,7 @@ function mostrarAvisoLogro(logro) {
   const lugar = k.get("avisoLogro").length;
   const aviso = k.add([
     k.rect(300, 42, { radius: 8 }),
-    k.pos(240, -30),
+    k.pos(k.getCamPos().x, -30),
     k.anchor("center"),
     k.color(60, 45, 20),
     k.outline(3, COLOR_DORADO),
@@ -1278,13 +1303,15 @@ function mostrarAvisoLogro(logro) {
     for (const hijo of aviso.children) hijo.opacity = aviso.opacity;
   });
   // Baja con un rebote
-  aviso.tween(-30, 95 + lugar * 48, 0.5, (y) => { aviso.pos = k.vec2(240, y); }, k.easings.easeOutBack);
+  const centro = k.getCamPos().x; // en medio de la pantalla, esté donde esté la cámara
+  aviso.tween(-30, 95 + lugar * 48, 0.5, (y) => { aviso.pos = k.vec2(centro, y); }, k.easings.easeOutBack);
 }
 
 // ===== 7. ESCENA DE INICIO =====
 // Una escena es como un cuarto de una casa:
 // cada cuarto tiene sus propias cosas.
 escena("inicio", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   detenerMusicaMinijuegos();
 
   // Fondo: burbujas que suben (varias, a distintas velocidades)
@@ -1362,15 +1389,17 @@ function puntoDelJuego(evento) {
   const escala = Math.min(cuadro.width / k.width(), cuadro.height / k.height());
   const sobraX = (cuadro.width - k.width() * escala) / 2;
   const sobraY = (cuadro.height - k.height() * escala) / 2;
-  return k.vec2(
+  // toWorld: además tomamos en cuenta dónde está la cámara
+  return k.toWorld(k.vec2(
     (evento.clientX - cuadro.left - sobraX) / escala,
     (evento.clientY - cuadro.top - sobraY) / escala,
-  );
+  ));
 }
 
 const NOMBRES_AL_AZAR = ["Atl", "Xochi", "Axo", "Tlali", "Mochi", "Nube", "Kiki", "Lolo", "Chimal", "Rosita", "Pancho", "Meztli"];
 
 escena("nuevoAjolote", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   let colorElegido = datosJuego.color;
   let nombre = "";
 
@@ -1547,12 +1576,12 @@ escena("acuario", () => {
     color: azarFijo(0, 1) < 0.5 ? colorArenaOscura : colorArenaClara,
   }));
   const plantas = [60, 160, 350, 440].map((x, i) => ({
-    x: x + 5, alto: 50 + i * 8, fase: i * 1.7, segmentos: 7,
+    x: x * ESTIRAR_X + 5, alto: 50 + i * 8, fase: i * 1.7, segmentos: 7,
   }));
   const rayos = [
-    { x: 100, ancho: 30, fase: 0 },
-    { x: 215, ancho: 44, fase: 2.1 },
-    { x: 340, ancho: 26, fase: 4.2 },
+    { x: 100 * ESTIRAR_X, ancho: 30, fase: 0 },
+    { x: 215 * ESTIRAR_X, ancho: 44, fase: 2.1 },
+    { x: 340 * ESTIRAR_X, ancho: 26, fase: 4.2 },
   ];
   const motas = Array.from({ length: 16 }, () => ({
     x: azarFijo(PECERA.izq + 10, PECERA.der - 10),
@@ -1629,7 +1658,7 @@ escena("acuario", () => {
 
         // 5. Burbujas que suben sin parar (moviéndose de lado)
         for (let i = 0; i < 5; i++) {
-          posTemporal.x = PECERA.izq + 50 + i * 85 + Math.sin(t * 2 + i) * 4;
+          posTemporal.x = PECERA.izq + (50 + i * 85) * ESTIRAR_X + Math.sin(t * 2 + i) * 4;
           posTemporal.y = ARENA_Y - ((t * 35 + i * 53) % ALTO_AGUA);
           k.drawCircle({ pos: posTemporal, radius: 4, color: colorBurbuja, opacity: 0.55 });
         }
@@ -1681,7 +1710,7 @@ escena("acuario", () => {
   const escalaBase = k.vec2(etapa.escala); // su tamaño normal (se apachurra y regresa a este)
   const ajolote = k.add([
     k.sprite(spriteAjolote(), { anim: "nadar" }),
-    k.pos(240, 180),
+    k.pos(CENTRO_X, 180),
     k.anchor("center"),
     k.scale(escalaBase),
     k.area({ isSensor: true }),
@@ -1936,7 +1965,7 @@ escena("acuario", () => {
   ajolote.onClick(saludarAjolote);
 
   // --- Mensajes cortos ---
-  const textoMensaje = k.add([k.text("", { size: 18 }), k.pos(240, 262), k.anchor("center"), k.z(100)]);
+  const textoMensaje = k.add([k.text("", { size: 18 }), k.pos(CENTRO_X, 262), k.anchor("center"), k.z(100)]);
   function mostrarMensaje(texto) {
     textoMensaje.text = texto;
     // Usamos el reloj del ajolote: si él desaparece, el temporizador también.
@@ -2079,7 +2108,7 @@ escena("acuario", () => {
   function celebrarCrecimiento() {
     const letrero = k.add([
       k.text(nombreAjolote() + " creció:\n¡ahora es " + etapa.nombre.toLowerCase() + "!", { size: 22, align: "center" }),
-      k.pos(240, 120),
+      k.pos(CENTRO_X, 120),
       k.anchor("center"),
       k.color(COLOR_DORADO),
       k.opacity(1),
@@ -2156,10 +2185,13 @@ escena("acuario", () => {
   ]);
 
   // --- Botones (click/dedo) y teclas (para botones físicos) ---
-  crearBoton("Comer (1)", 63, 330, 108, soltarBocado);
-  crearBoton("Saludar (2)", 181, 330, 108, saludarAjolote);
-  crearBoton("Tienda (3)", 299, 330, 108, () => irA("tienda"));
-  crearBoton("Jugar (4)", 417, 330, 108, irAJugar);
+  // Repartidos a lo ancho de la pantalla
+  const anchoBoton = Math.round(108 * ESTIRAR_X);
+  const xBoton = (i) => (63 + i * 118) * ESTIRAR_X;
+  crearBoton("Comer (1)", xBoton(0), 330, anchoBoton, soltarBocado);
+  crearBoton("Saludar (2)", xBoton(1), 330, anchoBoton, saludarAjolote);
+  crearBoton("Tienda (3)", xBoton(2), 330, anchoBoton, () => irA("tienda"));
+  crearBoton("Jugar (4)", xBoton(3), 330, anchoBoton, irAJugar);
   k.onKeyPress("1", soltarBocado);
   k.onKeyPress("2", saludarAjolote);
   k.onKeyPress("3", () => irA("tienda"));
@@ -2187,20 +2219,20 @@ escena("acuario", () => {
   }
 
   // --- Barras de necesidades (arriba) ---
-  const ANCHO_BARRA = 100;
+  const ANCHO_BARRA = Math.round(100 * ESTIRAR_X);
   const barras = [
-    { nombre: "Comida", x: 14, color: k.rgb(255, 170, 60), valor: () => datosJuego.alimentado },
-    { nombre: "Agua", x: 132, color: k.rgb(90, 190, 255), valor: calcularLimpieza },
-    { nombre: "Ánimo", x: 250, color: k.rgb(255, 120, 180), valor: () => datosJuego.animo },
-    { nombre: "Salud", x: 368, color: k.rgb(110, 220, 120), valor: () => ajolote.hp },
+    { nombre: "Comida", x: 14 * ESTIRAR_X, color: k.rgb(255, 170, 60), valor: () => datosJuego.alimentado },
+    { nombre: "Agua", x: 132 * ESTIRAR_X, color: k.rgb(90, 190, 255), valor: calcularLimpieza },
+    { nombre: "Ánimo", x: 250 * ESTIRAR_X, color: k.rgb(255, 120, 180), valor: () => datosJuego.animo },
+    { nombre: "Salud", x: 368 * ESTIRAR_X, color: k.rgb(110, 220, 120), valor: () => ajolote.hp },
   ].map((barra) => ({ ...barra, posTexto: k.vec2(barra.x, 4), posBarra: k.vec2(barra.x, 21), mostrado: barra.valor() }));
   const colorAlerta = k.rgb(255, 70, 70);
   const colorFondoBarra = k.rgb(50, 50, 70);
   const posIconoMoneda = k.vec2(14, 38);
   const posTextoMonedas = k.vec2(34, 41);
-  const posTextoReloj = k.vec2(100, 41);
-  const posTextoSaludos = k.vec2(290, 41);
-  const posTextoDia = k.vec2(405, 41);
+  const posTextoReloj = k.vec2(100 * ESTIRAR_X, 41);
+  const posTextoSaludos = k.vec2(290 * ESTIRAR_X, 41);
+  const posTextoDia = k.vec2(ANCHO_JUEGO - 75, 41);
   const posEtiqueta = k.vec2(PECERA.izq + 6, PECERA.arriba + 6);
   const posTextoEtiqueta = k.vec2(PECERA.izq + 12, PECERA.arriba + 9);
   const colorEtiqueta = k.rgb(20, 40, 60);
@@ -2310,6 +2342,7 @@ function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord }) {
 // Mueve al ajolote para atrapar lombrices, gusanos y artemias.
 // ¡Esquiva la basura! Cada 10 bocados ganas 1 moneda.
 escena("jugar", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   let puntos = 0;
   let vidas = VIDAS_MINIJUEGO;
@@ -2318,8 +2351,9 @@ escena("jugar", () => {
   let tiempoCaraFeliz = 0;
 
   // --- Fondo: agua y arena ---
-  k.add([k.rect(480, 262), k.pos(0, 40), k.color(60, 140, 190), k.z(-1)]);
-  k.add([k.rect(480, 58), k.pos(0, 302), k.color(222, 196, 140), k.z(-1)]);
+  // (a todo lo ancho de la pantalla, aunque sea más ancha que 480)
+  k.add([k.rect(ANCHO_JUEGO, 262), k.pos(240 - CENTRO_X, 40), k.color(60, 140, 190), k.z(-1)]);
+  k.add([k.rect(ANCHO_JUEGO, 58), k.pos(240 - CENTRO_X, 302), k.color(222, 196, 140), k.z(-1)]);
 
   // --- El ajolote (nada solo de lado a lado, abajo) ---
   const etapa = ETAPAS[etapaActual()];
@@ -2347,7 +2381,8 @@ escena("jugar", () => {
     if (k.isKeyDown("right") || k.isKeyDown("d") || k.isKeyDown("2")) mover = 1;
     // Con el dedo o el mouse: nada hacia donde estás tocando
     if (k.isMouseDown()) {
-      const distancia = k.mousePos().x - jugador.pos.x;
+      // toWorld: convierte el toque de la pantalla a la posición en el juego (por la cámara)
+      const distancia = k.toWorld(k.mousePos()).x - jugador.pos.x;
       if (Math.abs(distancia) > 4) mover = Math.sign(distancia);
     }
     jugador.move(mover * VELOCIDAD_JUGADOR, 0);
@@ -2463,6 +2498,7 @@ escena("jugar", () => {
 // (tocándola o con las teclas 1 a 9, acomodadas como en el teclado numérico).
 // ¡Cuidado! A veces sale un ajolotito: a ese NO lo toques.
 escena("limpiar", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   let puntos = 0;
   let vidas = VIDAS_LIMPIA;
@@ -2470,8 +2506,9 @@ escena("limpiar", () => {
   let terminado = false;
 
   // --- Fondo: canal ---
-  k.add([k.rect(480, 262), k.pos(0, 40), k.color(70, 120, 110), k.z(-1)]);
-  k.add([k.rect(480, 58), k.pos(0, 302), k.color(120, 100, 70), k.z(-1)]);
+  // (a todo lo ancho de la pantalla, aunque sea más ancha que 480)
+  k.add([k.rect(ANCHO_JUEGO, 262), k.pos(240 - CENTRO_X, 40), k.color(70, 120, 110), k.z(-1)]);
+  k.add([k.rect(ANCHO_JUEGO, 58), k.pos(240 - CENTRO_X, 302), k.color(120, 100, 70), k.z(-1)]);
 
   // --- Los 9 lugares, acomodados como el teclado numérico ---
   //   7 8 9
@@ -2553,7 +2590,7 @@ escena("limpiar", () => {
     }
   }
   k.onMousePress(() => {
-    const punto = k.mousePos();
+    const punto = k.toWorld(k.mousePos()); // por la cámara centrada
     const lugar = lugares.find((l) => l.pos.dist(punto) < 38);
     if (lugar) tocarLugar(lugar);
   });
@@ -2619,6 +2656,7 @@ escena("limpiar", () => {
 // Voltea las tarjetas de dos en dos y encuentra las parejas.
 // Se juega tocando, o con las flechas + ESPACIO.
 escena("memorama", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   // Los dibujos del memorama (cada uno sale 2 veces)
   const DIBUJOS = ["lombriz", "gusanoSangre", "artemia", "moneda", "corazon", "corona"].slice(0, PAREJAS_MEMORAMA);
@@ -2790,6 +2828,7 @@ const MINIJUEGOS = [
 ];
 
 escena("minijuegos", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   k.add([k.text("MINIJUEGOS", { size: 30 }), k.pos(240, 26), k.anchor("center"), k.color(COLOR_DORADO)]);
   k.add([
@@ -2844,6 +2883,7 @@ escena("minijuegos", () => {
 
 // ===== 8f. ESCENA DE LOGROS =====
 escena("logros", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   const ganados = datosJuego.logros.length;
   k.add([k.text("LOGROS", { size: 26 }), k.pos(240, 20), k.anchor("center"), k.color(COLOR_DORADO)]);
   k.add([
@@ -2882,6 +2922,7 @@ escena("logros", () => {
 
 // ===== 9. ESCENA DE LA TIENDA =====
 escena("tienda", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   k.add([k.text("TIENDA", { size: 30 }), k.pos(240, 22), k.anchor("center"), k.color(COLOR_DORADO)]);
   const textoMonedas = k.add([k.text("", { size: 16 }), k.pos(240, 50), k.anchor("center")]);
   const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 308), k.anchor("center"), k.timer()]);
@@ -2971,6 +3012,7 @@ escena("tienda", () => {
 
 // ===== 10. ESCENA DE DESPEDIDA =====
 escena("despedida", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
   detenerMusicaMinijuegos();
   k.add([k.sprite(spriteAjolote(), { anim: "triste" }), k.pos(240, 110), k.anchor("center"), k.scale(ETAPAS[etapaActual()].escala * 1.4)]);
   k.add([k.text(nombreAjolote() + " se enfermó...", { size: 26 }), k.pos(240, 190), k.anchor("center")]);
