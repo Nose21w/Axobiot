@@ -52,6 +52,12 @@ para girar el celular.
   1. **Atrapa la comida**: muévete con ← →, las teclas 1/2 o tocando. Atrapa gusanos y esquiva la basura (10 bocados = 1 moneda).
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
+  4. **Escapa de las carpas**: una carpa (pez invasor que se come las crías del ajolote) te persigue
+     por el canal. Sube y baja con ↑ ↓ (W/S, 1/2 o tocando) para esquivar la basura. Tienes 3 vidas:
+     cada golpe te quita una y la carpa se acerca. Llega a la meta en metros para escapar.
+     15 niveles: la basura flota desde el 4, BOOST con ESPACIO desde el 5, la carpa embiste
+     (avisa con "!") desde el 8 y en el 15 te persiguen dos carpas. Pausa con P/ESC o el botón II.
+     Cada nivel nuevo da monedas. Las reglas de cada nivel están en `configurarNivelCarpas()`.
 
   Todos tienen fondo submarino animado (lago, canal de Xochimilco con chinampa y trajinera,
   y agua profunda), cuenta regresiva "3, 2, 1, ¡Ya!", marcador con barra de tiempo que se

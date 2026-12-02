@@ -189,6 +189,7 @@ const datosJuego = {
   mejorLimpia: 0,             // récord de basura sacada en "Limpia el canal"
   mejorMemorama: 0,           // récord de "Memorama" (menos movimientos = mejor; 0 = sin récord)
   minijuegoPerfecto: false,   // ¿terminó el minijuego sin tocar basura?
+  nivelCarpas: 1,             // siguiente nivel de "Escapa de las carpas" (16 = ganaste todos)
   // --- Tu ajolote ---
   nombre: null,               // null = todavía no tiene nombre (se elige al empezar)
   color: "rosa",              // id de COLORES_AJOLOTE
@@ -907,6 +908,71 @@ const dibujoLibro = [
   "MMMMMMMMW",
 ];
 
+// --- Carpa (para "Escapa de las carpas"): 2 cuadros, mueve la cola ---
+// La carpa NO es de Xochimilco: la trajeron de otro lado y se come
+// los huevos y las crías de los ajolotes.
+const dibujoCarpa1 = [
+  "..........MMMMMM......",
+  "........MMCCCCCCMM....",
+  "MM....MMCCCICCCCCCMM..",
+  "MCM.MMCCCCCICCCCKWCCM.",
+  "MCCMCCCCCCCCICCCKKCCCM",
+  "MCCMCCCCCCCCICCCCCCCKM",
+  "MCM.MMCCCCCICCCCCCCCM.",
+  "MM....MMCCCCCCCCCMMM..",
+  "........MMCCCCCMM.M...",
+  "..........MMMMM..M....",
+];
+const dibujoCarpa2 = [
+  "..........MMMMMM......",
+  "........MMCCCCCCMM....",
+  "......MMCCCICCCCCCMM..",
+  ".MM.MMCCCCCICCCCKWCCM.",
+  "MCCMCCCCCCCCICCCKKCCCM",
+  "MCCMCCCCCCCCICCCCCCCKM",
+  ".MM.MMCCCCCICCCCCCCCM.",
+  "......MMCCCCCCCCCMMM..",
+  "........MMCCCCCMM..M..",
+  "..........MMMMM...M...",
+];
+// --- Basura del canal (3 cuadros): llanta, lata y botella ---
+const dibujoLlanta = [
+  "...NNNN...",
+  ".NNJJJJNN.",
+  ".NJJ..JJN.",
+  "NJJ....JJN",
+  "NJ......JN",
+  "NJ......JN",
+  "NJJ....JJN",
+  ".NJJ..JJN.",
+  ".NNJJJJNN.",
+  "...NNNN...",
+];
+const dibujoLata = [
+  "..........",
+  "..........",
+  "SSSSSSSSS.",
+  "STTTTTTTSS",
+  "STWTTYTTSS",
+  "STTTTYTTSS",
+  "STTTTTTTSS",
+  "SSSSSSSSS.",
+  "..........",
+  "..........",
+];
+const dibujoBotella = [
+  "..........",
+  "..........",
+  "..AAAAAA..",
+  ".AWAAAAAAS",
+  "AAWAAAAAAS",
+  "AAAAAAAAAS",
+  ".AAAAAAAAS",
+  "..AAAAAA..",
+  "..........",
+  "..........",
+];
+
 // --- Decoraciones nuevas ---
 const dibujoConcha = [
   "...LLL...",
@@ -1093,6 +1159,13 @@ const dibujosSimples = {
 for (const nombre in dibujosSimples) {
   k.loadSprite(nombre, crearImagenPixel([dibujosSimples[nombre]]));
 }
+
+// Sprites con varios cuadros (para Escapa de las carpas)
+k.loadSprite("carpa", crearImagenPixel([dibujoCarpa1, dibujoCarpa2]), {
+  sliceX: 2,
+  anims: { nadar: { from: 0, to: 1, loop: true, speed: 6 } },
+});
+k.loadSprite("basuraCanal", crearImagenPixel([dibujoLlanta, dibujoLata, dibujoBotella]), { sliceX: 3 });
 
 // ===== 5b. SONIDOS =====
 // Los audios van DENTRO de este archivo (al final, en sonidoComerDatos()
@@ -1500,6 +1573,10 @@ const LOGROS = [
     cumple: () => etapaActual() !== "larva" },
   { id: "adulto", nombre: "¡Ya es adulto!", descripcion: "Que llegue a adulto",
     cumple: () => etapaActual() === "adulto" },
+  { id: "nadador", nombre: "Más rápido que una carpa", descripcion: "Pasa el nivel 5 de las carpas",
+    cumple: () => datosJuego.nivelCarpas > 5 },
+  { id: "reyCanal", nombre: "Rey del canal", descripcion: "Gana los 15 niveles de carpas",
+    cumple: () => datosJuego.nivelCarpas > NIVEL_FINAL_CARPAS },
   { id: "granjero", nombre: "Granjero", descripcion: "Árbol de monedas al nivel máximo",
     cumple: () => datosJuego.arbolNivel >= NIVEL_MAXIMO_ARBOL },
   { id: "comodin", nombre: "Comodín", descripcion: "Encontraste la mano secreta", secreto: true,
@@ -3898,6 +3975,490 @@ escena("memorama", () => {
   k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
+// ===== 8d3. MINIJUEGO: ESCAPA DE LAS CARPAS =====
+// Una carpa te persigue por el canal. Tú nadas hacia adelante y esquivas la basura.
+// Dato real: la carpa NO es de Xochimilco; se come los huevos y crías del ajolote.
+//   · Flechas ↑ ↓ (o W y S, o 1 y 2), o toca la pantalla para subir y bajar.
+//   · Tienes 3 vidas: cada basura que te pega te quita una ¡y la carpa se acerca!
+//   · Llega a la meta (en metros) para escapar.
+//   · Desde el nivel 4 la basura flota; desde el 5 hay BOOST (ESPACIO);
+//     desde el 8 la carpa EMBISTE (avisa con "!"); en el nivel 15, ¡dos carpas!
+//   · P o ESC (o el botón II) = pausa.
+// Ganar un nivel nuevo da monedas.
+const NIVEL_FINAL_CARPAS = 15;
+const VIDAS_CARPAS = 3;
+const MONEDAS_NIVEL_CARPAS = 1;        // premio por ganar un nivel NUEVO
+const MONEDAS_NIVEL_FINAL_CARPAS = 5;  // premio especial por ganar el nivel 15
+const PIXELES_POR_METRO = 10;
+
+// Medidas del canal (diseño de 480 x 360)
+const CANAL_ARRIBA = 62;      // donde empieza el agua (arriba está el marcador)
+const CANAL_FONDO = 322;      // donde empieza el lodo
+const NADO_ARRIBA = 84;       // lo más alto que puedes nadar
+const NADO_ABAJO = 300;       // lo más bajo
+const X_JUGADOR = 300;        // tu ajolote se queda en esta x (el canal se mueve)
+const X_CARPA = 70;           // donde nada la carpa al principio
+const ACERCAMIENTO_POR_GOLPE = 45; // cada golpe, la carpa se acerca esto
+
+// Las reglas de cada nivel.
+// 👉 Si un nivel está muy fácil o muy difícil, cambia estos números.
+function configurarNivelCarpas(nivel) {
+  if (nivel === NIVEL_FINAL_CARPAS) {
+    // 🔥 NIVEL 15: dos carpas, mucha basura que flota y embestidas.
+    return {
+      meta: 600, velocidad: 220, intervalo: 0.68, piezasPorVez: 1, flotacion: 24,
+      basuraFlota: true, embestidas: true, cadaEmbestida: 3.5, persecucion: 3, dosCarpas: true,
+    };
+  }
+  return {
+    meta: 200 + nivel * 30,                          // metros: 230 en el nivel 1 ... 620 en el 14
+    velocidad: 120 + nivel * 7,                      // qué tan rápido avanza el canal
+    intervalo: Math.max(0.6, 1.5 - nivel * 0.065),   // cada vez sale basura más seguido
+    piezasPorVez: 1,                                 // 👉 súbelo a 2 para un reto extremo
+    basuraFlota: nivel >= 4,                         // la basura sube y baja
+    flotacion: 16 + nivel,                           // qué tanto sube y baja
+    embestidas: nivel >= 8,                          // la carpa se lanza hacia ti
+    cadaEmbestida: Math.max(3.5, 7 - (nivel - 8) * 0.5),
+    persecucion: 1.2 + nivel * 0.12,                 // qué tan rápido te sigue arriba/abajo
+    dosCarpas: false,
+  };
+}
+
+escena("carpas", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
+  empezarMusicaMinijuegos(); // si ya suena, sigue sonando
+  // Juegas el siguiente nivel que no has ganado (o el 15 si ya los ganaste todos)
+  const nivel = Math.min(datosJuego.nivelCarpas, NIVEL_FINAL_CARPAS);
+  const config = configurarNivelCarpas(nivel);
+  let vidas = VIDAS_CARPAS;
+  let golpes = 0;
+  let metros = 0;
+  let terminado = false;
+  let empezado = false;      // se vuelve true al terminar la cuenta regresiva
+  let enPausa = false;
+  let invulnerable = 0;      // segundos en que no te pueden pegar (después de un golpe)
+  let multiplicadorBoost = 1;
+  const colorRojo = k.rgb(255, 110, 110);
+
+  // --- Fondo: el canal de Xochimilco ---
+  fondoMinijuego("canal", { aguaArriba: CANAL_ARRIBA, arenaY: CANAL_FONDO });
+
+  // --- El "mundo" ---
+  // TODO lo que se mueve en el nivel es HIJO de este objeto.
+  // Para pausar, solo congelamos al papá: ¡los hijos se congelan con él!
+  const mundo = k.add([k.pos(0, 0), k.timer()]);
+  let tiempoMundo = 0; // reloj del mundo: se detiene en la pausa
+  let recorrido = 0;   // cuántos píxeles ha avanzado el canal
+  mundo.onUpdate(() => {
+    tiempoMundo += k.dt();
+    const avance = config.velocidad * multiplicadorBoost * k.dt();
+    // Antes de empezar, el canal avanza despacito (para que se vea vivo)
+    recorrido += empezado && !terminado ? avance : avance * 0.25;
+    if (empezado && !terminado) {
+      metros += avance / PIXELES_POR_METRO;
+      if (metros >= config.meta) terminar(true);
+    }
+  });
+
+  // --- Fondo que se mueve: plantas lejanas (lentas) y cercanas (rápidas) ---
+  // Lo de lejos se mueve más despacio que lo de cerca: así se siente profundidad.
+  const LARGO_VUELTA = ANCHO_JUEGO + 120;
+  const plantasLejos = Array.from({ length: 9 }, (_, i) => ({ x: i * 70, alto: 30 + ((i * 37) % 30) }));
+  const plantasCerca = Array.from({ length: 6 }, (_, i) => ({ x: i * 115 + 40, alto: 44 + ((i * 53) % 36) }));
+  const piedras = Array.from({ length: 12 }, (_, i) => ({ x: i * 58 + 10, tam: 5 + ((i * 7) % 8) }));
+  const colorLejos = k.rgb(40, 96, 78);
+  const colorCerca = k.rgb(70, 150, 80);
+  const colorCerca2 = k.rgb(92, 172, 96);
+  const colorPiedra = k.rgb(82, 66, 46);
+  const colorRayita = k.rgb(220, 245, 255);
+  const pos = k.vec2(0, 0);
+  const enPantalla = (x, velocidad) => {
+    const corrido = (((x - recorrido * velocidad) % LARGO_VUELTA) + LARGO_VUELTA) % LARGO_VUELTA;
+    return IZQ_PANTALLA - 60 + corrido;
+  };
+  mundo.add([
+    {
+      draw() {
+        for (const p of plantasLejos) {
+          pos.x = enPantalla(p.x, 0.35);
+          pos.y = CANAL_FONDO - p.alto;
+          k.drawRect({ pos, width: 7, height: p.alto, color: colorLejos, opacity: 0.6 });
+        }
+        for (const p of piedras) {
+          pos.x = enPantalla(p.x, 1);
+          pos.y = CANAL_FONDO + 6 + (p.tam % 4) * 6;
+          k.drawRect({ pos, width: p.tam * 2, height: p.tam, color: colorPiedra });
+        }
+        for (const p of plantasCerca) {
+          const segmentos = modoLigero ? 3 : 5;
+          const altoPedazo = p.alto / segmentos;
+          for (let s = 0; s < segmentos; s++) {
+            pos.x = enPantalla(p.x, 1) + Math.sin(tiempoMundo * 2 + p.x + s * 0.6) * s * 1.4;
+            pos.y = CANAL_FONDO - (s + 1) * altoPedazo;
+            k.drawRect({ pos, width: 9 - s, height: altoPedazo + 1, color: s % 2 ? colorCerca2 : colorCerca });
+          }
+        }
+        // Con BOOST: rayitas de velocidad
+        if (multiplicadorBoost > 1 && !modoLigero) {
+          for (let i = 0; i < 8; i++) {
+            pos.x = enPantalla(i * 83, 2.2);
+            pos.y = NADO_ARRIBA + ((i * 47) % (NADO_ABAJO - NADO_ARRIBA));
+            k.drawRect({ pos, width: 30, height: 2, color: colorRayita, opacity: 0.5 });
+          }
+        }
+      },
+    },
+  ]);
+
+  // --- TU ajolote ---
+  const etapa = ETAPAS[etapaActual()];
+  const jugador = mundo.add([
+    k.sprite(spriteAjolote(), { anim: "nadar" }),
+    k.pos(X_JUGADOR, 190),
+    k.anchor("center"),
+    k.scale(etapa.escala),
+    k.rotate(0),
+    k.opacity(1),
+    // Zona de choque un poco más chica que el dibujo: así es más justo
+    k.area({ isSensor: true, scale: k.vec2(0.65, 0.5) }),
+    k.timer(),
+    k.z(10),
+    "jugadorCarpas",
+  ]);
+  if (datosJuego.sombreroPuesto) {
+    jugador.add([k.sprite(datosJuego.sombreroPuesto), k.pos(etapa.sombrero[0], etapa.sombrero[1]), k.anchor("bot"), k.opacity(1)]);
+  }
+  let tiempoReaccion = 0;
+  let caraJugador = "nadar";
+  function reaccionar(cara) {
+    tiempoReaccion = 0.6;
+    if (caraJugador !== cara) {
+      caraJugador = cara;
+      jugador.play(cara);
+    }
+  }
+
+  // ===== INERCIA =====
+  // Tu ajolote no frena en seco: se desliza un poquito, como en el agua de verdad.
+  let velocidadY = 0;
+  let proximaEstela = 0;
+  jugador.onUpdate(() => {
+    let direccion = 0; // -1 = arriba, 1 = abajo, 0 = nada
+    if (!terminado && empezado) {
+      if (k.isKeyDown("up") || k.isKeyDown("w") || k.isKeyDown("1")) direccion = -1;
+      if (k.isKeyDown("down") || k.isKeyDown("s") || k.isKeyDown("2")) direccion = 1;
+      // Con el dedo o el mouse: nada hacia donde estás tocando
+      if (k.isMouseDown()) {
+        const distancia = k.toWorld(k.mousePos()).y - jugador.pos.y;
+        if (Math.abs(distancia) > 6) direccion = Math.sign(distancia);
+      }
+    }
+    const velocidadDeseada = direccion * 240;
+    const agarre = direccion === 0 ? 6 : 12;
+    // lerp = acercarse poco a poco a un número, como frenar suavecito
+    velocidadY = k.lerp(velocidadY, velocidadDeseada, Math.min(1, agarre * k.dt()));
+    let y = jugador.pos.y + velocidadY * k.dt();
+    if (y <= NADO_ARRIBA || y >= NADO_ABAJO) velocidadY = 0;
+    y = k.clamp(y, NADO_ARRIBA, NADO_ABAJO);
+    // ⚠️ En v4000 se asigna "pos" completa para que el motor se entere
+    jugador.pos = k.vec2(X_JUGADOR, y);
+    jugador.angle = velocidadY * 0.06; // se inclina hacia donde nada
+    // Después de un golpe parpadea (y no le pueden volver a pegar)
+    invulnerable = Math.max(0, invulnerable - k.dt());
+    const visible = invulnerable > 0 ? (Math.sin(tiempoMundo * 30) > 0 ? 0.3 : 1) : 1;
+    jugador.opacity = visible;
+    for (const hijo of jugador.children) hijo.opacity = visible;
+    // Burbujitas que deja al nadar
+    proximaEstela -= k.dt();
+    if (proximaEstela <= 0) {
+      proximaEstela = modoLigero ? 0.4 : multiplicadorBoost > 1 ? 0.07 : 0.18;
+      mundo.add(crearBurbujita(X_JUGADOR - 26, y + 2, k.rand(1.5, 2.5), k.vec2(-80, 0)));
+    }
+    // Cuando se acaba la reacción, vuelve a nadar normal
+    tiempoReaccion = Math.max(0, tiempoReaccion - k.dt());
+    if (tiempoReaccion === 0 && caraJugador !== "nadar") {
+      caraJugador = "nadar";
+      jugador.play("nadar");
+    }
+  });
+
+  // --- La(s) carpa(s) ---
+  // Te siguen arriba y abajo con un poco de retraso. Cada golpe que recibes,
+  // se acercan. Con el BOOST se quedan atrás un ratito.
+  let entrada = -160; // al principio vienen desde fuera de la pantalla
+  mundo.tween(-160, 0, 1.8, (v) => { entrada = v; }, k.easings.easeOutQuad);
+  const crearCarpa = (y) => mundo.add([
+    k.sprite("carpa", { anim: "nadar" }),
+    k.pos(X_CARPA - 160, y),
+    k.anchor("center"),
+    k.scale(3),
+    k.area({ isSensor: true, scale: k.vec2(0.75, 0.6) }),
+    k.timer(),
+    k.z(9),
+    "carpa",
+    { objetivoY: y, embestida: 0, retroceso: 0, embistiendo: false },
+  ]);
+  const carpas = [crearCarpa(190)];
+  if (config.dosCarpas) carpas.push(crearCarpa(120));
+  carpas.forEach((carpa, i) => {
+    carpa.onUpdate(() => {
+      carpa.retroceso = Math.max(0, carpa.retroceso - 30 * k.dt());
+      // La segunda carpa va "zigzagueando" por arriba y por abajo de ti.
+      // Mientras embiste se queda en su altura: así, si te mueves, ¡la esquivas!
+      if (!carpa.embistiendo) {
+        const meta = jugador.pos.y + (i === 1 ? Math.sin(tiempoMundo * 1.3) * 80 : 0);
+        carpa.objetivoY = k.lerp(carpa.objetivoY, meta, Math.min(1, config.persecucion * k.dt()));
+      }
+      const x = X_CARPA + entrada + golpes * ACERCAMIENTO_POR_GOLPE - carpa.retroceso + carpa.embestida + Math.sin(tiempoMundo * 3 + i) * 4;
+      carpa.pos = k.vec2(x, k.clamp(carpa.objetivoY, NADO_ARRIBA, NADO_ABAJO));
+    });
+  });
+
+  // --- Embestida (desde el nivel 8): avisa con "!" y se lanza hacia ti ---
+  function embestir() {
+    if (terminado || !empezado) return;
+    const carpa = k.choose(carpas);
+    if (carpa.embistiendo) return;
+    carpa.embistiendo = true; // desde el aviso ya no cambia de altura
+    const aviso = mundo.add([
+      k.text("!", { size: 28 }), k.pos(carpa.pos.x + 20, carpa.pos.y - 34), k.anchor("center"), k.color(colorRojo), k.z(30),
+      { update() { this.pos = k.vec2(carpa.pos.x + 20, carpa.pos.y - 34 + Math.sin(tiempoMundo * 20) * 2); } },
+    ]);
+    mundo.wait(0.6, () => {
+      aviso.destroy();
+      if (terminado) {
+        carpa.embistiendo = false;
+        return;
+      }
+      const hasta = X_JUGADOR - carpa.pos.x + carpa.embestida + 10; // hasta donde estás tú
+      mundo.tween(0, hasta, 0.35, (v) => { carpa.embestida = v; }, k.easings.easeInQuad).onEnd(() => {
+        mundo.wait(0.15, () => {
+          mundo.tween(carpa.embestida, 0, 0.6, (v) => { carpa.embestida = v; }, k.easings.easeOutQuad)
+            .onEnd(() => { carpa.embistiendo = false; });
+        });
+      });
+    });
+  }
+  if (config.embestidas) mundo.loop(config.cadaEmbestida, embestir);
+
+  // --- Basura en el camino ---
+  // Sale por la derecha y avanza hacia ti con el canal.
+  // "evitarY": la altura de la otra pieza de la tanda; esta sale lejos de ella
+  // para que SIEMPRE quede un hueco por donde pasar.
+  function soltarBasura(distanciaExtra, evitarY = null) {
+    let yBase = k.rand(NADO_ARRIBA, NADO_ABAJO);
+    if (evitarY !== null) {
+      for (let intento = 0; intento < 10 && Math.abs(yBase - evitarY) < 90; intento++) yBase = k.rand(NADO_ARRIBA, NADO_ABAJO);
+    }
+    mundo.add([
+      k.sprite("basuraCanal", { frame: k.randi(0, 3) }),
+      k.pos(240 + CENTRO_X + 30 + distanciaExtra, yBase),
+      k.anchor("center"),
+      k.scale(3),
+      k.rotate(k.rand(0, 360)),
+      k.area({ isSensor: true, scale: k.vec2(0.65, 0.65) }),
+      k.z(8),
+      "basuraCanal",
+      {
+        fase: k.rand(0, 6),
+        giro: k.rand(-60, 60),
+        update() {
+          const x = this.pos.x - config.velocidad * multiplicadorBoost * k.dt();
+          // Desde el nivel 4 flota: sube y baja
+          const y = config.basuraFlota ? yBase + Math.sin(tiempoMundo * 1.5 + this.fase) * config.flotacion : yBase;
+          this.pos = k.vec2(x, k.clamp(y, NADO_ARRIBA, NADO_ABAJO));
+          this.angle += this.giro * k.dt();
+          if (x < IZQ_PANTALLA - 40) this.destroy(); // ya pasó: se borra
+        },
+      },
+    ]);
+    return yBase;
+  }
+  // El generador usa el reloj del mundo: en la pausa deja de soltar basura.
+  mundo.loop(config.intervalo, () => {
+    if (terminado || !empezado) return;
+    let anterior = null;
+    for (let numero = 0; numero < config.piezasPorVez; numero++) anterior = soltarBasura(numero * 140, anterior);
+  });
+
+  // --- Golpes ---
+  function recibirGolpe(texto) {
+    if (terminado || invulnerable > 0) return;
+    vidas--;
+    golpes++;
+    invulnerable = 1.3;
+    k.shake(8);   // 📳 la pantalla tiembla
+    destelloRojo();
+    mundo.add([...crearTextoFlotante(texto, X_JUGADOR, jugador.pos.y - 30, colorRojo), "flotante"]);
+    reaccionar("triste");
+    if (vidas <= 0) terminar(false);
+  }
+  jugador.onCollide("basuraCanal", (basura) => {
+    if (terminado || invulnerable > 0) return;
+    chapuzon(basura.pos.x, basura.pos.y, [k.rgb(184, 192, 200), COLOR_GOTA]);
+    basura.destroy();
+    recibirGolpe("¡Auch!");
+  });
+  jugador.onCollide("carpa", (carpa) => {
+    if (terminado || invulnerable > 0) return;
+    carpa.retroceso = 80; // después de morderte, se queda atrás un momento
+    recibirGolpe("¡Te mordió!");
+  });
+
+  // ===== BOOST (desde el nivel 5) =====
+  // Como el turbo de un carrito: 1 segundo súper rápido y 3 segundos de recarga.
+  const hayBoost = nivel >= 5;
+  let boostListo = true;
+  let textoBoost = hayBoost ? "BOOST listo (ESPACIO)" : "BOOST: desde el nivel 5";
+  k.onKeyPress("space", () => {
+    if (!hayBoost || !boostListo || enPausa || terminado || !empezado) return;
+    boostListo = false;
+    multiplicadorBoost = 1.8;
+    textoBoost = "¡BOOST!";
+    sonarClick();
+    for (const carpa of carpas) carpa.retroceso += 50; // ¡la dejas atrás!
+    // El reloj del mundo se congela en la pausa, así el boost también.
+    mundo.wait(1, () => {
+      multiplicadorBoost = 1;
+      textoBoost = "BOOST recargando...";
+      mundo.wait(3, () => {
+        boostListo = true;
+        textoBoost = "BOOST listo (ESPACIO)";
+      });
+    });
+  });
+
+  // --- Marcador (el mismo de los otros minijuegos) ---
+  // La barra muestra cuántos metros te faltan para escapar.
+  const colorBarraMeta = k.rgb(100, 170, 255);
+  const colorFondoBarra = k.rgb(40, 55, 80);
+  const colorEtiqueta = k.rgb(10, 20, 36);
+  const posBarra = k.vec2(150, 12);
+  const posMeta = k.vec2(304, 18);
+  const posEtiqueta = k.vec2(IZQ_PANTALLA, 36);
+  const posNivel = k.vec2(10, 48);
+  const posBoost = k.vec2(110, 48);
+  crearMarcador({
+    icono: "estrella",
+    puntos: () => Math.floor(metros),
+    vidas: () => vidas,
+    vidasMax: VIDAS_CARPAS,
+    extra() {
+      k.drawRect({ pos: posBarra, width: 148, height: 12, color: colorFondoBarra, radius: 6 });
+      k.drawRect({ pos: posBarra, width: Math.min(148, 148 * metros / config.meta), height: 12, color: colorBarraMeta, radius: 6 });
+      textoRapido("carpas-meta", { text: "/" + config.meta + " m", pos: posMeta, size: 14, color: COLOR_TEXTO, anchor: "left" });
+      // Segunda fila: nivel y boost
+      k.drawRect({ pos: posEtiqueta, width: ANCHO_JUEGO, height: 24, color: colorEtiqueta, opacity: 0.45 });
+      textoRapido("carpas-nivel", { text: "Nivel " + nivel, pos: posNivel, size: 14, color: COLOR_DORADO, anchor: "left" });
+      textoRapido("carpas-boost", { text: textoBoost, pos: posBoost, size: 12, color: multiplicadorBoost > 1 ? colorRojo : COLOR_TEXTO, anchor: "left" });
+    },
+  });
+
+  // Instrucciones mientras corre la cuenta regresiva (se borran solas)
+  let aviso = "Nivel " + nivel + ": ¡nada " + config.meta + " metros!\nToca o usa ↑ ↓ para esquivar la basura";
+  if (nivel === 4) aviso += "\n¡Nuevo! La basura flota";
+  if (nivel === 5) aviso += "\n¡Nuevo! ESPACIO = BOOST";
+  if (nivel === 8) aviso += "\n¡Cuidado! La carpa embiste (\"!\")";
+  if (config.dosCarpas) aviso = "¡NIVEL FINAL!\n¡Dos carpas te persiguen!";
+  k.add([
+    k.text(aviso, { size: 14, align: "center" }),
+    k.pos(240, 250),
+    k.anchor("center"),
+    k.opacity(1),
+    k.lifespan(2.6, { fade: 0.5 }),
+    k.z(100),
+  ]);
+  cuentaRegresiva(() => { empezado = true; });
+
+  // ===== PAUSA =====
+  // Pausar es como congelar una película: todo se queda quieto
+  // hasta que le das "play" otra vez.
+  let piezasPausa = [];
+  function alternarPausa() {
+    if (terminado) return;
+    enPausa = !enPausa;
+    mundo.paused = enPausa; // congela (o descongela) al mundo y a TODOS sus hijos
+    if (enPausa) {
+      // El menú NO es hijo del mundo, por eso no se congela.
+      const sombra = k.add([k.rect(ANCHO_JUEGO, ALTO_JUEGO), k.pos(IZQ_PANTALLA, 0), k.color(0, 0, 0), k.opacity(0.6), k.z(200)]);
+      const titulo = k.add([k.text("PAUSA", { size: 40 }), k.pos(240, 110), k.anchor("center"), k.color(COLOR_DORADO), k.z(201)]);
+      piezasPausa = [
+        sombra,
+        titulo,
+        crearBoton("Seguir (P)", 240, 180, 200, alternarPausa),
+        crearBoton("Salir (0)", 240, 225, 200, () => irA("minijuegos")),
+      ];
+      // Botones hasta adelante (y su texto todavía más adelante)
+      for (const pieza of piezasPausa.slice(2)) {
+        pieza.use(k.z(201));
+        for (const hijo of pieza.children) hijo.use(k.z(202));
+      }
+    } else {
+      for (const pieza of piezasPausa) k.destroy(pieza);
+      piezasPausa = [];
+    }
+  }
+  crearBoton("II", 456, 48, 34, alternarPausa); // botón de pausa (para el celular)
+  k.onKeyPress("p", alternarPausa);
+  k.onKeyPress("escape", alternarPausa);
+  k.onKeyPress("0", () => irA("minijuegos")); // salir sin premio
+
+  // --- Fin del nivel ---
+  function terminar(gano) {
+    if (terminado) return;
+    terminado = true;
+    let monedas = 0;
+    let nuevoRecord = false;
+    if (gano && nivel === datosJuego.nivelCarpas) {
+      // Solo ganas monedas la PRIMERA vez que pasas un nivel
+      monedas = nivel === NIVEL_FINAL_CARPAS ? MONEDAS_NIVEL_FINAL_CARPAS : MONEDAS_NIVEL_CARPAS;
+      datosJuego.nivelCarpas++;
+      nuevoRecord = true;
+    }
+    // Estrellas: 3 sin golpes, 2 con uno, 1 con dos
+    const estrellas = gano ? Math.max(1, 3 - golpes) : 0;
+
+    if (gano) {
+      // ¡Escapaste! Las carpas se rinden y se van
+      for (const carpa of carpas) {
+        carpa.flipX = true;
+        mundo.tween(carpa.pos.x, IZQ_PANTALLA - 120, 1, (x) => { carpa.embestida = x - (X_CARPA + entrada + golpes * ACERCAMIENTO_POR_GOLPE); });
+      }
+      reaccionar("feliz");
+    } else {
+      // Te alcanzó: la carpa se lanza y tu ajolote se pone triste
+      const carpa = carpas[0];
+      mundo.tween(carpa.embestida, X_JUGADOR - carpa.pos.x + carpa.embestida - 30, 0.4, (v) => { carpa.embestida = v; }, k.easings.easeInQuad);
+      reaccionar("triste");
+    }
+    tiempoReaccion = 99; // se queda con esa cara hasta salir
+    for (const basura of mundo.get("basuraCanal")) basura.destroy();
+
+    // Letrero grande que aparece con un rebote
+    const letrero = mundo.add([
+      k.text(gano ? "¡ESCAPASTE!" : "¡Te alcanzó!", { size: 36 }),
+      k.pos(240, 150),
+      k.anchor("center"),
+      k.color(gano ? COLOR_DORADO : colorRojo),
+      k.scale(0),
+      k.z(150),
+    ]);
+    mundo.tween(0, 1, 0.5, (tamano) => { letrero.scale = k.vec2(tamano); }, k.easings.easeOutBack);
+
+    mundo.wait(1.4, () => {
+      // Limpiamos la pantalla para que el panel se vea bien
+      letrero.destroy();
+      for (const cosa of mundo.get("flotante")) cosa.destroy();
+      mundo.paused = true;
+      let titulo = gano ? "¡Nivel " + nivel + " superado!" : "¡La carpa te alcanzó!";
+      if (gano && nivel === NIVEL_FINAL_CARPAS) titulo = "¡GANASTE LOS 15 NIVELES!";
+      let resultado = gano ? "Nadaste " + config.meta + " metros" : "Llegaste a " + Math.floor(metros) + " de " + config.meta + " m";
+      if (gano && !nuevoRecord) resultado = "Ya habías ganado este nivel";
+      premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas });
+    });
+  }
+});
+
 // ===== 8e. MENÚ DE MINIJUEGOS =====
 // Cada minijuego es una "ficha". Para agregar uno nuevo: haz su escena
 // y agrega su ficha aquí (aparece solito en el menú).
@@ -3916,6 +4477,11 @@ const MINIJUEGOS = [
     escena: "memorama", nombre: "Memorama", icono: "corazon", color: k.rgb(175, 135, 255),
     descripcion: "Encuentra las parejas con pocos movimientos",
     record: () => datosJuego.mejorMemorama ? datosJuego.mejorMemorama + " movimientos" : "Sin récord",
+  },
+  {
+    escena: "carpas", nombre: "Escapa de las carpas", icono: "carpa", escalaIcono: 2.6, color: k.rgb(100, 170, 255),
+    descripcion: "Huye de la carpa y esquiva la basura",
+    record: () => datosJuego.nivelCarpas > NIVEL_FINAL_CARPAS ? "¡Todos!" : "Nivel " + datosJuego.nivelCarpas,
   },
 ];
 
@@ -3958,11 +4524,17 @@ escena("minijuegos", () => {
 
   const colorTarjeta = k.rgb(26, 38, 66);
   const colorTarjetaEncima = k.rgb(38, 56, 94);
+  // Si hay más de 3 minijuegos, las tarjetas se hacen más angostas para que quepan
+  const TARJETAS_ANGOSTAS = MINIJUEGOS.length > 3;
+  const ANCHO_TARJETA = TARJETAS_ANGOSTAS ? 110 : 146;
+  const MITAD_TARJETA = ANCHO_TARJETA / 2;
+  const PASO_TARJETA = ANCHO_TARJETA + (TARJETAS_ANGOSTAS ? 6 : 9);
+  const PRIMERA_X = 240 - ((MINIJUEGOS.length - 1) * PASO_TARJETA) / 2;
   const colorTextoOscuro = k.rgb(24, 20, 30);
   MINIJUEGOS.forEach((minijuego, i) => {
     const tarjeta = k.add([
-      k.rect(146, 212, { radius: 12 }),
-      k.pos(85 + i * 155, 186),
+      k.rect(ANCHO_TARJETA, 212, { radius: 12 }),
+      k.pos(PRIMERA_X + i * PASO_TARJETA, 186),
       k.anchor("center"),
       k.color(colorTarjeta),
       k.outline(3, minijuego.color),
@@ -3977,22 +4549,22 @@ escena("minijuegos", () => {
       tarjeta.tween(0, 1, 0.4, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
     });
     // Cabecera del color del minijuego, con su ícono flotando
-    tarjeta.add([k.rect(146, 66, { radius: 12 }), k.pos(0, -73), k.anchor("center"), k.color(minijuego.color)]);
-    tarjeta.add([k.rect(146, 12), k.pos(0, -46), k.anchor("center"), k.color(minijuego.color)]); // tapa las esquinas de abajo
+    tarjeta.add([k.rect(ANCHO_TARJETA, 66, { radius: 12 }), k.pos(0, -73), k.anchor("center"), k.color(minijuego.color)]);
+    tarjeta.add([k.rect(ANCHO_TARJETA, 12), k.pos(0, -46), k.anchor("center"), k.color(minijuego.color)]); // tapa las esquinas de abajo
     tarjeta.add([
-      k.sprite(minijuego.icono), k.pos(0, -74), k.anchor("center"), k.scale(4), k.rotate(0),
+      k.sprite(minijuego.icono), k.pos(0, -74), k.anchor("center"), k.scale(minijuego.escalaIcono || 4), k.rotate(0),
       { update() { this.pos = k.vec2(0, -74 + Math.sin(k.time() * 3 + i) * 3); this.angle = Math.sin(k.time() * 2 + i) * 8; } },
     ]);
     // Numerito (tecla) en una esquina
-    tarjeta.add([k.circle(10), k.pos(-56, -90), k.anchor("center"), k.color(colorTextoOscuro), k.opacity(0.7)]);
-    tarjeta.add([k.text(String(i + 1), { size: 13 }), k.pos(-56, -90), k.anchor("center")]);
-    tarjeta.add([k.text(minijuego.nombre, { size: 15, width: 134, align: "center" }), k.pos(0, -18), k.anchor("center")]);
-    tarjeta.add([k.text(minijuego.descripcion, { size: 11, width: 128, align: "center" }), k.pos(0, 16), k.anchor("center"), k.color(185, 200, 225)]);
+    tarjeta.add([k.circle(10), k.pos(-MITAD_TARJETA + 17, -90), k.anchor("center"), k.color(colorTextoOscuro), k.opacity(0.7)]);
+    tarjeta.add([k.text(String(i + 1), { size: 13 }), k.pos(-MITAD_TARJETA + 17, -90), k.anchor("center")]);
+    tarjeta.add([k.text(minijuego.nombre, { size: TARJETAS_ANGOSTAS ? 13 : 15, width: ANCHO_TARJETA - 12, align: "center" }), k.pos(0, -18), k.anchor("center")]);
+    tarjeta.add([k.text(minijuego.descripcion, { size: TARJETAS_ANGOSTAS ? 10 : 11, width: ANCHO_TARJETA - 16, align: "center" }), k.pos(0, 16), k.anchor("center"), k.color(185, 200, 225)]);
     // Récord con trofeo
-    tarjeta.add([k.sprite("trofeo"), k.pos(-52, 50), k.anchor("center"), k.scale(1.6)]);
-    tarjeta.add([k.text(minijuego.record(), { size: 11 }), k.pos(-40, 50), k.anchor("left"), k.color(COLOR_DORADO)]);
+    tarjeta.add([k.sprite("trofeo"), k.pos(-MITAD_TARJETA + 21, 50), k.anchor("center"), k.scale(1.6)]);
+    tarjeta.add([k.text(minijuego.record(), { size: TARJETAS_ANGOSTAS ? 10 : 11 }), k.pos(-MITAD_TARJETA + 33, 50), k.anchor("left"), k.color(COLOR_DORADO)]);
     // Botoncito "Jugar"
-    tarjeta.add([k.rect(108, 24, { radius: 12 }), k.pos(0, 82), k.anchor("center"), k.color(minijuego.color)]);
+    tarjeta.add([k.rect(Math.min(108, ANCHO_TARJETA - 20), 24, { radius: 12 }), k.pos(0, 82), k.anchor("center"), k.color(minijuego.color)]);
     tarjeta.add([k.text("Jugar (" + (i + 1) + ")", { size: 13 }), k.pos(0, 82), k.anchor("center"), k.color(colorTextoOscuro)]);
     tarjeta.onClick(() => {
       sonarClick();
@@ -4087,6 +4659,8 @@ const LIBRO = [
     texto: "En libertad solo vive en los canales de Xochimilco, al sur de la Ciudad de México. Antes también vivía en el lago de Chalco, que se secó." },
   { tipo: "dato", titulo: "En peligro crítico", dibujo: "basura",
     texto: "Está en peligro crítico de extinción. Le hacen daño el agua sucia, la basura, la ciudad que crece y peces que no son de ahí, como la carpa y la tilapia, que se comen sus huevos y crías." },
+  { tipo: "dato", titulo: "La carpa invasora", dibujo: "carpa",
+    texto: "La carpa no es de Xochimilco: la trajeron de otros lugares. Se come los huevos y las crías del ajolote y revuelve el lodo, que ensucia el agua. Por eso hay que escapar de ella." },
   { tipo: "dato", titulo: "Agua fresquita", dibujo: "ajolote-dorado-adulto",
     texto: "Vive mejor en agua fresca, de 16 a 18 grados. Si el agua se calienta mucho se estresa y se puede enfermar. Por eso su pecera nunca va al sol." },
   { tipo: "dato", titulo: "Se traga la comida", dibujo: "lombriz",
