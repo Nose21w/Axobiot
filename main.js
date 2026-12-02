@@ -189,6 +189,7 @@ const datosJuego = {
   mejorLimpia: 0,             // récord de basura sacada en "Limpia el canal"
   mejorMemorama: 0,           // récord de "Memorama" (menos movimientos = mejor; 0 = sin récord)
   minijuegoPerfecto: false,   // ¿terminó el minijuego sin tocar basura?
+  nivelBasura: 1,             // el siguiente nivel de "Atrapa la basura" (1 a 20)
   nivelCarpas: 1,             // siguiente nivel de "Escapa de las carpas" (16 = ganaste todos)
   // --- Tu ajolote ---
   nombre: null,               // null = todavía no tiene nombre (se elige al empezar)
@@ -1573,6 +1574,8 @@ const LOGROS = [
     cumple: () => etapaActual() !== "larva" },
   { id: "adulto", nombre: "¡Ya es adulto!", descripcion: "Que llegue a adulto",
     cumple: () => etapaActual() === "adulto" },
+  { id: "lagoLimpio", nombre: "Lago limpio", descripcion: "Pasa el nivel 5 de Atrapa la basura",
+    cumple: () => datosJuego.nivelBasura > 5 },
   { id: "nadador", nombre: "Más rápido que una carpa", descripcion: "Pasa el nivel 5 de las carpas",
     cumple: () => datosJuego.nivelCarpas > 5 },
   { id: "reyCanal", nombre: "Rey del canal", descripcion: "Gana los 15 niveles de carpas",
@@ -3975,6 +3978,482 @@ escena("memorama", () => {
   k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
+// ===== 8d2. MINIJUEGO: ATRAPA LA BASURA =====
+// La basura cae al lago. Atrápala con la canasta antes de que llegue al fondo.
+// Hay 20 niveles: en cada uno cae MÁS basura y MÁS rápido.
+//   · Flechas ← → (o A y D), o toca la pantalla para mover la canasta.
+//   · Desde el nivel 5: ESPACIO = BOOST (1 s súper rápido, 3 s de recarga).
+//   · En el nivel 20 tienes 2 canastas que se mueven juntas.
+//   · P o ESC (o el botón II) = pausa.
+// Ganar un nivel nuevo da monedas. Si pierdes, ¡la basura ensucia la pecera!
+const NIVEL_FINAL_BASURA = 20;
+const TIPOS_BASURA_LAGO = 4;          // botella, lata, bolsa, envase
+const MANCHAS_SI_PIERDES_BASURA = 3;  // manchas que caen en la pecera si pierdes
+const MONEDAS_NIVEL_BASURA = 1;       // premio por ganar un nivel NUEVO
+const MONEDAS_NIVEL_FINAL_BASURA = 5; // premio especial por ganar el nivel 20
+
+// Medidas del lago (diseño de 480 x 360)
+const LAGO_FONDO_Y = 318;             // aquí empieza la arena: si la basura llega, es fallo
+const CANASTA_Y = 298;
+const MITAD_CANASTA = 32;             // la canasta mide 64 de ancho
+const SEPARACION_CANASTAS = 240;      // distancia entre las 2 canastas del nivel 20
+const ESCALA_CANASTA = k.vec2(4, 4);
+const ESCALA_CANASTA_APLASTADA = k.vec2(4.8, 3.2);
+
+// Las reglas de cada nivel.
+// 👉 Si un nivel está muy fácil o muy difícil, cambia estos números.
+function configurarNivelBasura(nivel) {
+  if (nivel === NIVEL_FINAL_BASURA) {
+    // 🔥 NIVEL 20: lluvia de basura extremadamente rápida.
+    return {
+      meta: 90,              // basura que debes atrapar para ganar
+      velocidadCaida: 430,   // píxeles por segundo
+      intervalo: 0.4,        // cada cuántos segundos cae una tanda
+      piezasPorVez: 5,       // piezas en cada tanda
+      fallosPermitidos: 40,
+      dosCanastas: true,
+    };
+  }
+  return {
+    meta: 12 + nivel * 4,                           // 16 en el nivel 1 ... 88 en el 19
+    velocidadCaida: 84 + nivel * 7,                 // sube despacito
+    intervalo: Math.max(0.55, 1.3 - nivel * 0.04),  // cada nivel cae más seguido
+    piezasPorVez: 1 + Math.floor(nivel / 7),        // 2 piezas desde el nivel 7, 3 desde el 14
+    fallosPermitidos: 3 + Math.floor(nivel * 1.2),  // más margen en niveles altos
+    dosCanastas: false,
+  };
+}
+
+// --- Dibujos: basura del lago (4 cuadros de 8 x 10) ---
+const dibujoBotellaLago = [
+  "...WW...",
+  "...AA...",
+  "..AAAA..",
+  ".AWAAAA.",
+  ".AWAAAA.",
+  ".AAAAAA.",
+  ".ATTTTA.",
+  ".AAAAAA.",
+  ".AAAAAA.",
+  "..AAAA..",
+];
+const dibujoLataLago = [
+  ".SSSSSS.",
+  "SWSSSSSS",
+  "TTTTTTTT",
+  "TWTTTTTT",
+  "TWTYYTTT",
+  "TTTYYTTT",
+  "TTTTTTTT",
+  "SSSSSSSS",
+  ".SSSSSS.",
+  "........",
+];
+const dibujoBolsa = [
+  "..S..S..",
+  ".S....S.",
+  ".S....S.",
+  "WWWWWWWW",
+  "WSWWWWWW",
+  "WWWWWSWW",
+  "WWWSWWWW",
+  "WWWWWWSW",
+  ".WWWWWW.",
+  "..WWWW..",
+];
+const dibujoEnvase = [
+  "........",
+  "SSSSSSSS",
+  "SWSSSSSS",
+  ".YYYYYY.",
+  ".YWYHHY.",
+  ".YWYHHY.",
+  ".YYYYYY.",
+  "..YYYY..",
+  "..YYYY..",
+  "........",
+];
+// --- Canasta tejida (16 x 6) ---
+const dibujoCanasta = [
+  "MMMMMMMMMMMMMMMM",
+  "MCIMCIMCIMCIMCIM",
+  ".MICMICMICMICMI.",
+  ".MCIMCIMCIMCIMC.",
+  "..MICMICMICMIM..",
+  "..MMMMMMMMMMMM..",
+];
+// --- Chispa (partículas al atrapar basura) ---
+const dibujoChispa = [
+  "..W..",
+  ".WYW.",
+  "WYYYW",
+  ".WYW.",
+  "..W..",
+];
+k.loadSprite("basuraLago",
+  crearImagenPixel([dibujoBotellaLago, dibujoLataLago, dibujoBolsa, dibujoEnvase]),
+  { sliceX: TIPOS_BASURA_LAGO },
+);
+k.loadSprite("canasta", crearImagenPixel([dibujoCanasta]));
+k.loadSprite("chispa", crearImagenPixel([dibujoChispa]));
+
+escena("atrapaBasura", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
+  empezarMusicaMinijuegos(); // si ya suena, sigue sonando
+  // Juegas el siguiente nivel que no has ganado (o el 20 si ya los ganaste todos)
+  const nivel = Math.min(datosJuego.nivelBasura, NIVEL_FINAL_BASURA);
+  const config = configurarNivelBasura(nivel);
+  let atrapadas = 0;
+  let fallos = 0;
+  let terminado = false;
+  let empezado = false;      // se vuelve true al terminar la cuenta regresiva
+  let enPausa = false;
+  const colorArena = TEMAS_FONDO.lago.arena;
+  const colorRojo = k.rgb(255, 110, 110);
+
+  // --- Fondo: el mismo lago animado de "Atrapa la comida" ---
+  fondoMinijuego("lago", { arenaY: LAGO_FONDO_Y });
+
+  // --- El "mundo" ---
+  // TODO lo que se mueve en el nivel es HIJO de este objeto.
+  // Para pausar, solo congelamos al papá: ¡los hijos se congelan con él!
+  const mundo = k.add([k.pos(0, 0), k.timer()]);
+  let tiempoMundo = 0; // reloj del mundo: se detiene en la pausa
+  mundo.onUpdate(() => { tiempoMundo += k.dt(); });
+
+  // --- TU ajolote nada en el lago y reacciona ---
+  // Se pone feliz cuando atrapas basura y triste cuando se te escapa.
+  const etapa = ETAPAS[etapaActual()];
+  const ALTURA_MASCOTA = 200;
+  const mascota = mundo.add([
+    k.sprite(spriteAjolote(), { anim: "nadar" }),
+    k.pos(80, ALTURA_MASCOTA),
+    k.anchor("center"),
+    k.scale(etapa.escala * 0.8),
+    k.opacity(0.85),
+  ]);
+  if (datosJuego.sombreroPuesto) {
+    mascota.add([k.sprite(datosJuego.sombreroPuesto), k.pos(etapa.sombrero[0], etapa.sombrero[1]), k.anchor("bot"), k.opacity(0.85)]);
+  }
+  let direccionMascota = 1;
+  let tiempoReaccion = 0;
+  let caraMascota = "nadar";
+  mascota.onUpdate(() => {
+    const alturaDeseada = ALTURA_MASCOTA + Math.sin(tiempoMundo * 2) * 8;
+    mascota.move(direccionMascota * 25, (alturaDeseada - mascota.pos.y) * 3);
+    if (mascota.pos.x > 420) direccionMascota = -1;
+    if (mascota.pos.x < 60) direccionMascota = 1;
+    if (mascota.flipX !== (direccionMascota < 0)) {
+      mascota.flipX = direccionMascota < 0;
+      for (const hijo of mascota.children) {
+        hijo.flipX = mascota.flipX;
+        hijo.pos = k.vec2(mascota.flipX ? -etapa.sombrero[0] : etapa.sombrero[0], etapa.sombrero[1]);
+      }
+    }
+    // Cuando se acaba la reacción, vuelve a nadar normal
+    tiempoReaccion = Math.max(0, tiempoReaccion - k.dt());
+    if (tiempoReaccion === 0 && caraMascota !== "nadar") {
+      caraMascota = "nadar";
+      mascota.play("nadar");
+    }
+  });
+  function reaccionar(cara) {
+    tiempoReaccion = 0.6;
+    if (caraMascota !== cara) {
+      caraMascota = cara;
+      mascota.play(cara);
+    }
+  }
+
+  // --- Chispas (partículas) al atrapar basura ---
+  const cuadroChispa = k.getSprite("chispa").data.frames[0];
+  const chispas = mundo.add([
+    k.pos(0, 0),
+    k.particles({
+      max: 40,
+      lifeTime: [0.3, 0.6],
+      speed: [60, 140],
+      acceleration: [k.vec2(0, 100), k.vec2(0, 200)], // caen un poquito
+      scales: [1.5, 2.5],
+      opacities: [1, 0],
+      texture: cuadroChispa.tex,
+      quads: [cuadroChispa.q],
+    }, {
+      direction: -90,   // hacia arriba
+      spread: 70,
+    }),
+    k.z(50),
+  ]);
+
+  // --- Canastas ---
+  // En el nivel 20 aparece una segunda canasta que copia a la primera.
+  const crearCanasta = (x) => [
+    k.sprite("canasta"),
+    k.pos(x, CANASTA_Y),
+    k.anchor("center"),
+    k.scale(ESCALA_CANASTA),
+    k.area({ isSensor: true }), // sensor: así detecta la basura que cae
+    k.timer(),                  // para su animación de rebote
+    k.z(10),
+  ];
+  const canasta = mundo.add(crearCanasta(config.dosCanastas ? 120 : 240));
+  const canastaCopia = config.dosCanastas ? mundo.add(crearCanasta(120 + SEPARACION_CANASTAS)) : null;
+  const limiteDerecho = config.dosCanastas ? SEPARACION_CANASTAS - MITAD_CANASTA : 480 - MITAD_CANASTA;
+  const velocidadCanasta = config.dosCanastas ? 360 : 290;
+
+  // Tween: la canasta se "aplasta" y rebota al atrapar algo.
+  function rebotar(laCanasta) {
+    laCanasta.tween(ESCALA_CANASTA_APLASTADA, ESCALA_CANASTA, 0.3, (escala) => {
+      laCanasta.scale = escala;
+    }, k.easings.easeOutElastic);
+  }
+
+  // ===== BOOST (desde el nivel 5) =====
+  // Como el turbo de un carrito: 1 segundo súper rápido y 3 segundos de recarga.
+  const hayBoost = nivel >= 5;
+  let multiplicadorBoost = 1;   // 1 = normal, 2 = el doble de rápido
+  let boostListo = true;
+  let textoBoost = hayBoost ? "BOOST listo (ESPACIO)" : "BOOST: desde el nivel 5";
+  k.onKeyPress("space", () => {
+    if (!hayBoost || !boostListo || enPausa || terminado || !empezado) return;
+    boostListo = false;
+    multiplicadorBoost = 2;
+    textoBoost = "¡BOOST!";
+    sonarClick();
+    // El reloj del mundo se congela en la pausa, así el boost también.
+    mundo.wait(1, () => {
+      multiplicadorBoost = 1;
+      textoBoost = "BOOST recargando...";
+      mundo.wait(3, () => {
+        boostListo = true;
+        textoBoost = "BOOST listo (ESPACIO)";
+      });
+    });
+  });
+
+  // ===== INERCIA =====
+  // La canasta no frena en seco: se desliza un poquito, como unos patines.
+  let velocidadActualCanasta = 0;
+  let proximaEstela = 0; // burbujitas que deja al moverse
+  canasta.onUpdate(() => {
+    // ¿Hacia dónde quieres ir? (-1 = izquierda, 1 = derecha, 0 = nada)
+    let direccion = 0;
+    if (!terminado && empezado) {
+      if (k.isKeyDown("left") || k.isKeyDown("a")) direccion = -1;
+      if (k.isKeyDown("right") || k.isKeyDown("d")) direccion = 1;
+      // Con el dedo o el mouse: va hacia donde estás tocando
+      if (k.isMouseDown()) {
+        const distancia = k.toWorld(k.mousePos()).x - canasta.pos.x;
+        if (Math.abs(distancia) > 6) direccion = Math.sign(distancia);
+      }
+    }
+    const velocidadDeseada = direccion * velocidadCanasta * multiplicadorBoost;
+    // "Agarre": alto = responde rápido; bajo = se resbala (¡con boost se resbala MÁS!)
+    let agarre = 12;
+    if (direccion === 0) agarre = multiplicadorBoost > 1 ? 2 : 5;
+    // lerp = acercarse poco a poco a un número, como frenar suavecito
+    velocidadActualCanasta = k.lerp(velocidadActualCanasta, velocidadDeseada, Math.min(1, agarre * k.dt()));
+    // Si choca con la orilla, se detiene ahí
+    let x = canasta.pos.x + velocidadActualCanasta * k.dt();
+    if (x <= MITAD_CANASTA || x >= limiteDerecho) velocidadActualCanasta = 0;
+    x = k.clamp(x, MITAD_CANASTA, limiteDerecho);
+    // ⚠️ En v4000 se asigna "pos" completa para que el motor se entere
+    canasta.pos = k.vec2(x, CANASTA_Y);
+    if (canastaCopia) canastaCopia.pos = k.vec2(x + SEPARACION_CANASTAS, CANASTA_Y);
+    // Al moverse rápido deja una estela de burbujitas
+    proximaEstela -= k.dt();
+    if (Math.abs(velocidadActualCanasta) > 120 && proximaEstela <= 0) {
+      proximaEstela = modoLigero ? 0.35 : 0.12;
+      const atras = -Math.sign(velocidadActualCanasta) * 30;
+      for (const c of canastaCopia ? [canasta, canastaCopia] : [canasta]) {
+        mundo.add(crearBurbujita(c.pos.x + atras, CANASTA_Y + 4, k.rand(1.5, 2.5)));
+      }
+    }
+  });
+
+  // --- Lluvia de basura ---
+  function soltarBasura(x, alturaExtra) {
+    const basura = mundo.add([
+      k.sprite("basuraLago", { frame: k.randi(0, TIPOS_BASURA_LAGO), flipX: k.chance(0.5) }),
+      k.pos(x, 20 - alturaExtra),          // empieza arriba, detrás del marcador
+      k.anchor("center"),
+      k.scale(3),
+      k.rotate(0),
+      k.area({ isSensor: true }),
+      k.z(5),
+      "basuraLago",
+      {
+        giro: k.rand(-90, 90),
+        update() {
+          // Cae dando vueltecitas
+          this.angle += this.giro * k.dt();
+          this.pos = k.vec2(this.pos.x, this.pos.y + config.velocidadCaida * k.dt());
+          // Llegó al fondo = fallo
+          if (terminado || this.pos.y < LAGO_FONDO_Y) return;
+          this.destroy();
+          fallos++;
+          k.shake(4);   // 📳 la pantalla tiembla
+          destelloRojo();
+          chapuzon(this.pos.x, LAGO_FONDO_Y, [colorArena]); // levanta arena
+          mundo.add([...crearTextoFlotante("¡Fallo!", this.pos.x, LAGO_FONDO_Y - 16, colorRojo), "flotante"]);
+          reaccionar("triste");
+          if (fallos > config.fallosPermitidos) terminar(false);
+        },
+      },
+    ]);
+    return basura;
+  }
+  // El generador usa el reloj del mundo: en la pausa deja de soltar basura.
+  mundo.loop(config.intervalo, () => {
+    if (terminado || !empezado) return;
+    for (let numero = 0; numero < config.piezasPorVez; numero++) {
+      soltarBasura(k.rand(18, 462), numero * 54);
+    }
+  });
+
+  // --- Colisión: la canasta atrapa la basura ---
+  function atrapar(laCanasta, basura) {
+    if (terminado) return;
+    chispas.pos = basura.pos.clone();
+    chispas.emit(modoLigero ? 3 : 6);
+    chapuzon(basura.pos.x, basura.pos.y);
+    mundo.add([...crearTextoFlotante("+1", basura.pos.x, basura.pos.y - 14, COLOR_DORADO), "flotante"]);
+    basura.destroy();
+    atrapadas++;
+    rebotar(laCanasta);
+    reaccionar("feliz");
+    if (atrapadas >= config.meta) terminar(true);
+  }
+  canasta.onCollide("basuraLago", (basura) => atrapar(canasta, basura));
+  if (canastaCopia) canastaCopia.onCollide("basuraLago", (basura) => atrapar(canastaCopia, basura));
+
+  // --- Marcador (el mismo de los otros minijuegos) ---
+  // En vez de la barra de tiempo, aquí la barra muestra cuánto falta para la meta.
+  const colorBarraMeta = k.rgb(90, 220, 120);
+  const colorFondoBarra = k.rgb(40, 55, 80);
+  const colorEtiqueta = k.rgb(10, 20, 36);
+  const posBarra = k.vec2(150, 12);
+  const posMeta = k.vec2(306, 18);
+  const posFallos = k.vec2(472, 18);
+  const posEtiqueta = k.vec2(IZQ_PANTALLA, 36);
+  const posNivel = k.vec2(10, 48);
+  const posBoost = k.vec2(110, 48);
+  crearMarcador({
+    icono: "canasta",
+    puntos: () => atrapadas,
+    extra() {
+      k.drawRect({ pos: posBarra, width: 148, height: 12, color: colorFondoBarra, radius: 6 });
+      k.drawRect({ pos: posBarra, width: Math.min(148, 148 * atrapadas / config.meta), height: 12, color: colorBarraMeta, radius: 6 });
+      textoRapido("basura-meta", { text: "/" + config.meta, pos: posMeta, size: 16, color: COLOR_TEXTO, anchor: "left" });
+      // Fallos: se ponen rojos cuando te quedan 2 o menos
+      const peligro = config.fallosPermitidos - fallos <= 2;
+      textoRapido("basura-fallos", { text: "Fallos " + fallos + "/" + config.fallosPermitidos, pos: posFallos, size: 14, color: peligro ? colorRojo : COLOR_TEXTO, anchor: "right" });
+      // Segunda fila: nivel y boost
+      k.drawRect({ pos: posEtiqueta, width: ANCHO_JUEGO, height: 24, color: colorEtiqueta, opacity: 0.45 });
+      textoRapido("basura-nivel", { text: "Nivel " + nivel, pos: posNivel, size: 14, color: COLOR_DORADO, anchor: "left" });
+      textoRapido("basura-boost", { text: textoBoost, pos: posBoost, size: 12, color: multiplicadorBoost > 1 ? colorRojo : COLOR_TEXTO, anchor: "left" });
+    },
+  });
+
+  // Instrucciones mientras corre la cuenta regresiva (se borran solas)
+  let aviso = "Nivel " + nivel + ": ¡atrapa " + config.meta + "!\nToca o usa ← → para mover la canasta";
+  if (nivel === 5) aviso += "\n¡Nuevo! ESPACIO = BOOST";
+  if (config.dosCanastas) aviso = "¡NIVEL FINAL!\n¡Dos canastas, mucha basura!";
+  k.add([
+    k.text(aviso, { size: 15, align: "center" }),
+    k.pos(240, 240),
+    k.anchor("center"),
+    k.opacity(1),
+    k.lifespan(2.6, { fade: 0.5 }),
+    k.z(100),
+  ]);
+  cuentaRegresiva(() => { empezado = true; });
+
+  // ===== PAUSA =====
+  // Pausar es como congelar una película: todo se queda quieto
+  // hasta que le das "play" otra vez.
+  let piezasPausa = [];
+  function alternarPausa() {
+    if (terminado) return;
+    enPausa = !enPausa;
+    mundo.paused = enPausa; // congela (o descongela) al mundo y a TODOS sus hijos
+    if (enPausa) {
+      // El menú NO es hijo del mundo, por eso no se congela.
+      const sombra = k.add([k.rect(ANCHO_JUEGO, ALTO_JUEGO), k.pos(IZQ_PANTALLA, 0), k.color(0, 0, 0), k.opacity(0.6), k.z(200)]);
+      const titulo = k.add([k.text("PAUSA", { size: 40 }), k.pos(240, 110), k.anchor("center"), k.color(COLOR_DORADO), k.z(201)]);
+      piezasPausa = [
+        sombra,
+        titulo,
+        crearBoton("Seguir (P)", 240, 180, 200, alternarPausa),
+        crearBoton("Salir (0)", 240, 225, 200, () => irA("minijuegos")),
+      ];
+      // Botones hasta adelante (y su texto todavía más adelante)
+      for (const pieza of piezasPausa.slice(2)) {
+        pieza.use(k.z(201));
+        for (const hijo of pieza.children) hijo.use(k.z(202));
+      }
+    } else {
+      for (const pieza of piezasPausa) k.destroy(pieza);
+      piezasPausa = [];
+    }
+  }
+  crearBoton("II", 456, 48, 34, alternarPausa); // botón de pausa (para el celular)
+  k.onKeyPress("p", alternarPausa);
+  k.onKeyPress("escape", alternarPausa);
+  k.onKeyPress("0", () => irA("minijuegos")); // salir sin premio
+
+  // --- Fin del nivel ---
+  function terminar(gano) {
+    if (terminado) return;
+    terminado = true;
+    let monedas = 0;
+    let nuevoRecord = false;
+    let manchasNuevas = 0;
+    if (gano) {
+      // Solo ganas monedas la PRIMERA vez que pasas un nivel
+      if (nivel === datosJuego.nivelBasura) {
+        monedas = nivel === NIVEL_FINAL_BASURA ? MONEDAS_NIVEL_FINAL_BASURA : MONEDAS_NIVEL_BASURA;
+        datosJuego.nivelBasura++;
+        nuevoRecord = true;
+      }
+    } else {
+      // ¡Castigo! La basura que no atrapaste ensucia la pecera.
+      manchasNuevas = Math.min(MANCHAS_SI_PIERDES_BASURA, MAXIMO_MANCHAS - datosJuego.manchas);
+      datosJuego.manchas += manchasNuevas;
+    }
+    // Estrellas: 3 sin fallos, 2 con pocos fallos, 1 si apenas lo lograste
+    let estrellas = 0;
+    if (gano) estrellas = fallos === 0 ? 3 : fallos <= config.fallosPermitidos / 2 ? 2 : 1;
+
+    // Letrero grande que aparece con un rebote
+    const letrero = mundo.add([
+      k.text(gano ? "¡NIVEL SUPERADO!" : "¡Oh no!", { size: 36 }),
+      k.pos(240, 150),
+      k.anchor("center"),
+      k.color(gano ? COLOR_DORADO : colorRojo),
+      k.scale(0),
+      k.z(150),
+    ]);
+    mundo.tween(0, 1, 0.5, (tamano) => { letrero.scale = k.vec2(tamano); }, k.easings.easeOutBack);
+    reaccionar(gano ? "feliz" : "triste");
+    tiempoReaccion = 99; // se queda con esa cara hasta salir
+
+    mundo.wait(1.3, () => {
+      // Limpiamos la pantalla para que el panel se vea bien
+      letrero.destroy();
+      for (const cosa of [...mundo.get("basuraLago"), ...mundo.get("flotante")]) cosa.destroy();
+      chispas.destroy();
+      mundo.paused = true;
+      let titulo = gano ? "¡Nivel " + nivel + " superado!" : "¡Se escapó mucha basura!";
+      if (gano && nivel === NIVEL_FINAL_BASURA) titulo = "¡GANASTE LOS 20 NIVELES!";
+      let resultado = "Atrapaste " + atrapadas + " de " + config.meta;
+      if (!gano) resultado = manchasNuevas > 0 ? "La pecera se ensució (+" + manchasNuevas + " manchas)" : "¡Tu pecera está muy sucia!";
+      else if (!nuevoRecord) resultado = "Ya habías ganado este nivel";
+      premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas });
+    });
+  }
+});
+
 // ===== 8d3. MINIJUEGO: ESCAPA DE LAS CARPAS =====
 // Una carpa te persigue por el canal. Tú nadas hacia adelante y esquivas la basura.
 // Dato real: la carpa NO es de Xochimilco; se come los huevos y crías del ajolote.
@@ -4479,6 +4958,11 @@ const MINIJUEGOS = [
     record: () => datosJuego.mejorMemorama ? datosJuego.mejorMemorama + " movimientos" : "Sin récord",
   },
   {
+    escena: "atrapaBasura", nombre: "Atrapa la basura", icono: "canasta", color: k.rgb(255, 120, 120),
+    descripcion: "Atrápala con la canasta: ¡20 niveles!",
+    record: () => datosJuego.nivelBasura > NIVEL_FINAL_BASURA ? "¡Los 20!" : "Nivel " + datosJuego.nivelBasura + "/20",
+  },
+  {
     escena: "carpas", nombre: "Escapa de las carpas", icono: "carpa", escalaIcono: 2.6, color: k.rgb(100, 170, 255),
     descripcion: "Huye de la carpa y esquiva la basura",
     record: () => datosJuego.nivelCarpas > NIVEL_FINAL_CARPAS ? "¡Todos!" : "Nivel " + datosJuego.nivelCarpas,
@@ -4525,10 +5009,13 @@ escena("minijuegos", () => {
   const colorTarjeta = k.rgb(26, 38, 66);
   const colorTarjetaEncima = k.rgb(38, 56, 94);
   // Si hay más de 3 minijuegos, las tarjetas se hacen más angostas para que quepan
+  // en los 480 de ancho (y con 5 o más, todavía más angostas y sin descripción).
   const TARJETAS_ANGOSTAS = MINIJUEGOS.length > 3;
-  const ANCHO_TARJETA = TARJETAS_ANGOSTAS ? 110 : 146;
+  const SEPARACION = TARJETAS_ANGOSTAS ? 5 : 9;
+  const ANCHO_TARJETA = Math.min(146, Math.floor((464 - (MINIJUEGOS.length - 1) * SEPARACION) / MINIJUEGOS.length));
+  const MUY_ANGOSTAS = ANCHO_TARJETA < 100;
   const MITAD_TARJETA = ANCHO_TARJETA / 2;
-  const PASO_TARJETA = ANCHO_TARJETA + (TARJETAS_ANGOSTAS ? 6 : 9);
+  const PASO_TARJETA = ANCHO_TARJETA + SEPARACION;
   const PRIMERA_X = 240 - ((MINIJUEGOS.length - 1) * PASO_TARJETA) / 2;
   const colorTextoOscuro = k.rgb(24, 20, 30);
   MINIJUEGOS.forEach((minijuego, i) => {
@@ -4556,16 +5043,19 @@ escena("minijuegos", () => {
       { update() { this.pos = k.vec2(0, -74 + Math.sin(k.time() * 3 + i) * 3); this.angle = Math.sin(k.time() * 2 + i) * 8; } },
     ]);
     // Numerito (tecla) en una esquina
-    tarjeta.add([k.circle(10), k.pos(-MITAD_TARJETA + 17, -90), k.anchor("center"), k.color(colorTextoOscuro), k.opacity(0.7)]);
-    tarjeta.add([k.text(String(i + 1), { size: 13 }), k.pos(-MITAD_TARJETA + 17, -90), k.anchor("center")]);
-    tarjeta.add([k.text(minijuego.nombre, { size: TARJETAS_ANGOSTAS ? 13 : 15, width: ANCHO_TARJETA - 12, align: "center" }), k.pos(0, -18), k.anchor("center")]);
-    tarjeta.add([k.text(minijuego.descripcion, { size: TARJETAS_ANGOSTAS ? 10 : 11, width: ANCHO_TARJETA - 16, align: "center" }), k.pos(0, 16), k.anchor("center"), k.color(185, 200, 225)]);
+    tarjeta.add([k.circle(10), k.pos(-MITAD_TARJETA + 15, -90), k.anchor("center"), k.color(colorTextoOscuro), k.opacity(0.7)]);
+    tarjeta.add([k.text(String(i + 1), { size: 13 }), k.pos(-MITAD_TARJETA + 15, -90), k.anchor("center")]);
+    tarjeta.add([k.text(minijuego.nombre, { size: MUY_ANGOSTAS ? 12 : TARJETAS_ANGOSTAS ? 13 : 15, width: ANCHO_TARJETA - 10, align: "center" }), k.pos(0, MUY_ANGOSTAS ? -8 : -18), k.anchor("center")]);
+    // En tarjetas muy angostas no cabe la descripción
+    if (!MUY_ANGOSTAS) {
+      tarjeta.add([k.text(minijuego.descripcion, { size: TARJETAS_ANGOSTAS ? 10 : 11, width: ANCHO_TARJETA - 16, align: "center" }), k.pos(0, 16), k.anchor("center"), k.color(185, 200, 225)]);
+    }
     // Récord con trofeo
-    tarjeta.add([k.sprite("trofeo"), k.pos(-MITAD_TARJETA + 21, 50), k.anchor("center"), k.scale(1.6)]);
-    tarjeta.add([k.text(minijuego.record(), { size: TARJETAS_ANGOSTAS ? 10 : 11 }), k.pos(-MITAD_TARJETA + 33, 50), k.anchor("left"), k.color(COLOR_DORADO)]);
+    tarjeta.add([k.sprite("trofeo"), k.pos(-MITAD_TARJETA + (MUY_ANGOSTAS ? 13 : 21), 50), k.anchor("center"), k.scale(MUY_ANGOSTAS ? 1.3 : 1.6)]);
+    tarjeta.add([k.text(minijuego.record(), { size: MUY_ANGOSTAS ? 9 : TARJETAS_ANGOSTAS ? 10 : 11 }), k.pos(-MITAD_TARJETA + (MUY_ANGOSTAS ? 22 : 33), 50), k.anchor("left"), k.color(COLOR_DORADO)]);
     // Botoncito "Jugar"
-    tarjeta.add([k.rect(Math.min(108, ANCHO_TARJETA - 20), 24, { radius: 12 }), k.pos(0, 82), k.anchor("center"), k.color(minijuego.color)]);
-    tarjeta.add([k.text("Jugar (" + (i + 1) + ")", { size: 13 }), k.pos(0, 82), k.anchor("center"), k.color(colorTextoOscuro)]);
+    tarjeta.add([k.rect(Math.min(108, ANCHO_TARJETA - 14), 24, { radius: 12 }), k.pos(0, 82), k.anchor("center"), k.color(minijuego.color)]);
+    tarjeta.add([k.text("Jugar (" + (i + 1) + ")", { size: MUY_ANGOSTAS ? 11 : 13 }), k.pos(0, 82), k.anchor("center"), k.color(colorTextoOscuro)]);
     tarjeta.onClick(() => {
       sonarClick();
       apachurrar(tarjeta, 0.92);

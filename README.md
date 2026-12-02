@@ -47,12 +47,15 @@ para girar el celular.
 - **6 / Libro** (junto al trofeo): libro del ajolote con 20 páginas de **datos curiosos** reales y
   **leyendas** (como la de Xólotl). Pasa las hojas con ← →. Leerlo completo da un logro.
 - **Día N** (arriba a la derecha): cuántos días lleva vivo tu ajolote.
-- **4 / Jugar**: abre el menú de **minijuegos** (elige con el dedo o con 1, 2, 3).
+- **4 / Jugar**: abre el menú de **minijuegos** (elige con el dedo o con las teclas 1 a 5).
   Todos dan monedas, suben el ánimo y dan hambre; si tiene mucha hambre, primero hay que alimentarlo.
   1. **Atrapa la comida**: muévete con ← →, las teclas 1/2 o tocando. Atrapa gusanos y esquiva la basura (10 bocados = 1 moneda).
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
-  4. **Escapa de las carpas**: una carpa (pez invasor que se come las crías del ajolote) te persigue
+  4. **Atrapa la basura**: la basura cae al lago y la atrapas con una canasta (← →, A/D o tocando).
+     20 niveles: cada uno cae más basura y más rápido. BOOST con ESPACIO desde el nivel 5 y dos
+     canastas en el nivel 20. Pausa con P/ESC o el botón II. Si pierdes, la basura ensucia la pecera.
+  5. **Escapa de las carpas**: una carpa (pez invasor que se come las crías del ajolote) te persigue
      por el canal. Sube y baja con ↑ ↓ (W/S, 1/2 o tocando) para esquivar la basura. Tienes 3 vidas:
      cada golpe te quita una y la carpa se acerca. Llega a la meta en metros para escapar.
      15 niveles: la basura flota desde el 4, BOOST con ESPACIO desde el 5, la carpa embiste
