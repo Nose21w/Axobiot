@@ -38,11 +38,21 @@ para girar el celular.
 - **2 / Saludar** o click en el ajolote: se pone feliz.
 - **Click en las manchas**: limpias el agua.
 - **Monedas**: cae una cada 15 min (5 min si saludas 3 veces). Click para recogerla.
-- **3 / Tienda**: pestañas de **Sombreros**, **Decoración**, **Pecera** (color de arena y de agua)
-  y **Árbol**. Con teclas: 1–6 elige artículo, ← → cambia de página, ↑ ↓ cambia de pestaña.
+- **3 / Tienda**: pestañas de **Sombreros**, **Decoración**, **Pecera** (color de arena y de agua),
+  **Árbol** y **Ajolotes**. Con teclas: 1–6 elige artículo, ← → cambia de página, ↑ ↓ cambia de pestaña.
 - **Árbol de monedas**: se compra en la tienda, se planta en la pecera y da monedas con el tiempo
   (aunque el juego esté cerrado). Tócalo para cosechar. Tiene 5 niveles: cada mejora da monedas
   más seguido y guarda más (ver `NIVELES_ARBOL` en `main.js`).
+- **Más ajolotes**: en la pestaña **Ajolotes** de la tienda adoptas compañeros (15, 25 y 35 monedas),
+  cada uno con su nombre y color. **Máximo 4 ajolotes** en la pecera (`MAXIMO_COMPANEROS`), para que no
+  se amontone. Nadan a distintas alturas, crecen con el buen cuidado y te saludan si los tocas.
+  Con más ajolotes la comida se acaba un poco más rápido (+20 % por cada compañero).
+- **7 / Cómo jugar** (botón **?** en la pecera): 7 páginas de instrucciones. Sale sola la primera vez.
+- **8 / Objetivo** (la misión que sale en la pecera): la meta del juego es crear un **santuario**,
+  con **4 ajolotes adultos** y felices. Se llega cumpliendo 7 misiones en orden (cada una da monedas):
+  ponerle nombre, dejar la pecera sin manchas, terminar 3 minijuegos, plantar el árbol de monedas,
+  adoptar otro ajolote, que el tuyo llegue a adulto y tener 4 adultos. Al final: fiesta, un
+  **trofeo dorado** para la pecera y el logro "Santuario" (ver `MISIONES` en `main.js`).
 - **5 / Trofeo** (esquina de la pecera): tus logros. Cada logro da 1 moneda.
 - **6 / Libro** (junto al trofeo): libro del ajolote con 20 páginas de **datos curiosos** reales y
   **leyendas** (como la de Xólotl). Pasa las hojas con ← →. Leerlo completo da un logro.

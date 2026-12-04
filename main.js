@@ -196,6 +196,14 @@ const datosJuego = {
   color: "rosa",              // id de COLORES_AJOLOTE
   segundosBuenCuidado: 0,     // tiempo bien cuidado: con esto CRECE
   etapaVista: "larva",        // la última etapa que le mostramos al jugador
+  // --- Más ajolotes en la pecera ---
+  companeros: [],             // los otros ajolotes: { nombre, color, segundosBuenCuidado }
+  // --- Objetivo e instrucciones ---
+  misionActual: 0,            // en qué misión vas (MISIONES.length = ¡todas cumplidas!)
+  partidasJugadas: 0,         // minijuegos terminados (cuenta para una misión)
+  vioInstrucciones: false,    // ¿ya vio la pantalla "Cómo jugar"?
+  santuarioCompleto: false,   // ¿ya cumplió el objetivo final?
+  celebrarSantuario: false,   // hay que hacer la fiesta del santuario en la pecera
 };
 
 // Si el ajolote se enferma, reiniciamos sus necesidades,
@@ -210,6 +218,13 @@ function reiniciarNecesidades() {
   datosJuego.ultimaVez = Date.now();
   guardarPartida();
 }
+
+// ===== MÁS AJOLOTES EN LA PECERA =====
+// Tu ajolote puede tener compañeros (se adoptan en la tienda).
+// Máximo 4 ajolotes en total, para que la pecera no se vea amontonada.
+// (En la vida real tampoco hay que llenar una pecera: necesitan espacio.)
+const MAXIMO_COMPANEROS = 3;               // + el tuyo = 4 ajolotes
+const PRECIOS_ADOPCION = [15, 25, 35];     // el 2.º, el 3.º y el 4.º ajolote
 
 // ===== 2b. EL TIEMPO PASA AUNQUE NO ESTÉS =====
 // Como un tamagotchi de verdad: usamos el RELOJ REAL del dispositivo.
@@ -293,7 +308,9 @@ function segundosDeEspera() {
 function simular(segundos) {
   const horas = segundos / 3600;
   datosJuego.segundosVivo += segundos;
-  datosJuego.alimentado = Math.max(0, datosJuego.alimentado - horas * 100 / HORAS_PARA_TENER_HAMBRE);
+  // Con más ajolotes en la pecera, la comida se acaba un poco más rápido
+  const hambre = 1 + 0.2 * datosJuego.companeros.length;
+  datosJuego.alimentado = Math.max(0, datosJuego.alimentado - horas * 100 * hambre / HORAS_PARA_TENER_HAMBRE);
   datosJuego.animo = Math.max(0, datosJuego.animo - horas * 100 / HORAS_PARA_ABURRIRSE);
 
   // El agua se ensucia poco a poco
@@ -337,6 +354,8 @@ function simular(segundos) {
   // CRECER: solo cuenta el tiempo en que está bien cuidado
   if (datosJuego.alimentado >= 30 && limpieza >= 55 && datosJuego.animo >= 30) {
     datosJuego.segundosBuenCuidado += segundos;
+    // Los compañeros viven en la misma agua: también crecen
+    for (const companero of datosJuego.companeros) companero.segundosBuenCuidado += segundos;
   }
 }
 
@@ -353,11 +372,17 @@ const ETAPAS = {
   adulto: { nombre: "Adulto", forma: "adulto", escala: 3,   sombrero: [4, -3], boca: [7.3, 1.3] },
 };
 
-function etapaActual() {
-  const dias = datosJuego.segundosBuenCuidado / 86400;
+// ¿En qué etapa va un ajolote que lleva "segundos" bien cuidado?
+function etapaDe(segundos) {
+  const dias = segundos / 86400;
   if (dias >= DIAS_PARA_ADULTO) return "adulto";
   if (dias >= DIAS_PARA_JOVEN) return "joven";
   return "larva";
+}
+
+// La etapa de TU ajolote (el principal)
+function etapaActual() {
+  return etapaDe(datosJuego.segundosBuenCuidado);
 }
 
 // ¿Cuántas horas de buen cuidado le faltan para crecer? (null si ya es adulto)
@@ -483,6 +508,7 @@ let segundosSinGuardar = 0;
 setInterval(() => {
   ponerAlDia();
   revisarLogros();
+  revisarMisiones();
   segundosSinGuardar++;
   if (segundosSinGuardar >= 5) {
     segundosSinGuardar = 0;
@@ -541,6 +567,7 @@ const ARTICULOS = [
   { id: "ancla",    nombre: "Ancla",         tipo: "decoracion", precio: 4, x: 355 * ESTIRAR_X },
   { id: "castillo", nombre: "Castillo",      tipo: "decoracion", precio: 5, x: 105 * ESTIRAR_X },
   { id: "baraja",   nombre: "Baraja",        tipo: "decoracion", precio: 0, x: 428 * ESTIRAR_X, secreto: true },
+  { id: "trofeoSantuario", nombre: "Trofeo santuario", tipo: "decoracion", precio: 0, x: 182 * ESTIRAR_X, secreto: true },
   // Arena
   { id: "dorada",    nombre: "Arena dorada",    tipo: "arena", precio: 0 },
   { id: "blanca",    nombre: "Arena blanca",    tipo: "arena", precio: 3 },
@@ -1152,7 +1179,7 @@ const dibujosSimples = {
   mono: dibujoMono, gorra: dibujoGorra, charro: dibujoCharro, flores: dibujoFlores, bufon: dibujoBufon,
   concha: dibujoConcha, coral: dibujoCoral, ancla: dibujoAncla, piedraLuna: dibujoPiedraLuna,
   corazonCarta: dibujoCorazonCarta, diamante: dibujoDiamante, trebol: dibujoTrebol, pica: dibujoPica,
-  baraja: dibujoBaraja, libro: dibujoLibro,
+  baraja: dibujoBaraja, libro: dibujoLibro, trofeoSantuario: dibujoTrofeo,
   corazon: dibujoCorazon, moneda: dibujoMoneda,
   fiesta: dibujoFiesta, copa: dibujoCopa, corona: dibujoCorona,
   tronco: dibujoTronco, cofre: dibujoCofre, castillo: dibujoCastillo,
@@ -1510,14 +1537,15 @@ function apachurrar(objeto, cuanto = 0.85) {
 const COLOR_TELON = k.rgb(12, 20, 34);
 let cambiandoEscena = false;
 
-// Usa irA("escena") en lugar de irA("escena")
-function irA(nombre) {
+// Usa irA("escena") en lugar de k.go("escena"). También puedes mandarle
+// datos a la escena: irA("nuevoAjolote", { adoptar: true })
+function irA(nombre, ...datos) {
   if (cambiandoEscena) return; // si ya se está cambiando, no lo repetimos
   cambiandoEscena = true;
   const telon = k.add([k.rect(k.width(), k.height()), k.pos(0, 0), k.color(COLOR_TELON), k.opacity(0), k.z(1000), k.fixed()]);
   k.tween(0, 1, 0.16, (valor) => { telon.opacity = valor; }).onEnd(() => {
     cambiandoEscena = false;
-    k.go(nombre);
+    k.go(nombre, ...datos);
   });
 }
 
@@ -1592,6 +1620,10 @@ const LOGROS = [
     cumple: () => datosJuego.paginasLeidas.length >= LIBRO.length },
   { id: "fantasma", nombre: "¿Lo viste?", descripcion: "Algo muy raro pasó en la pecera...", secreto: true,
     cumple: () => datosJuego.vioFantasma },
+  { id: "pecerallena", nombre: "Casa llena", descripcion: "Ten 4 ajolotes en la pecera",
+    cumple: () => datosJuego.companeros.length >= MAXIMO_COMPANEROS },
+  { id: "santuario", nombre: "Santuario", descripcion: "Cumple las 7 misiones del objetivo",
+    cumple: () => datosJuego.santuarioCompleto },
   { id: "dia3", nombre: "3 días juntos", descripcion: "Cuídalo hasta el día 3",
     cumple: () => diasVivo() >= 3 },
   { id: "dia7", nombre: "Una semana", descripcion: "Cuídalo hasta el día 7",
@@ -1638,6 +1670,95 @@ function mostrarAvisoLogro(logro) {
   });
   // Baja con un rebote
   const centro = k.getCamPos().x; // en medio de la pantalla, esté donde esté la cámara
+  aviso.tween(-30, 95 + lugar * 48, 0.5, (y) => { aviso.pos = k.vec2(centro, y); }, k.easings.easeOutBack);
+}
+
+// ===== 6d. EL OBJETIVO: MISIONES =====
+// La meta del juego: crear un SANTUARIO con 4 ajolotes adultos y felices.
+// Para llegar hay misiones, una tras otra. Cada una da monedas.
+// cumple() = ¿ya se cumplió?  progreso() = cuánto llevas (texto corto, opcional)
+const MISIONES = [
+  { nombre: "Conócelo", descripcion: "Ponle nombre a tu ajolote", premio: 2,
+    pista: "Se elige al empezar el juego",
+    cumple: () => !!datosJuego.nombre },
+  { nombre: "Agua limpia", descripcion: "Deja la pecera sin manchas", premio: 3,
+    pista: "Toca las manchas del agua para limpiarlas",
+    cumple: () => datosJuego.manchas === 0 },
+  { nombre: "A jugar", descripcion: "Termina 3 minijuegos", premio: 5,
+    pista: "Botón Jugar (4). Necesita algo de comida",
+    cumple: () => datosJuego.partidasJugadas >= 3,
+    progreso: () => Math.min(3, datosJuego.partidasJugadas) + "/3" },
+  { nombre: "Jardinero", descripcion: "Planta el árbol de monedas", premio: 5,
+    pista: "Tienda (3), pestaña Árbol",
+    cumple: () => datosJuego.arbolNivel > 0 },
+  { nombre: "Un amigo", descripcion: "Adopta otro ajolote", premio: 5,
+    pista: "Tienda (3), pestaña Ajolotes",
+    cumple: () => datosJuego.companeros.length >= 1 },
+  { nombre: "Gran ajolote", descripcion: "Que tu ajolote llegue a adulto", premio: 8,
+    pista: "Crece cuando la pecera está bien cuidada",
+    cumple: () => etapaActual() === "adulto",
+    progreso: () => ETAPAS[etapaActual()].nombre },
+  { nombre: "Santuario", descripcion: "Ten 4 ajolotes adultos", premio: 30,
+    pista: "¡El objetivo final! Premio: un trofeo dorado",
+    cumple: () => ajolotesAdultos() >= MAXIMO_COMPANEROS + 1,
+    progreso: () => ajolotesAdultos() + "/" + (MAXIMO_COMPANEROS + 1) + " adultos" },
+];
+
+// ¿Cuántos ajolotes adultos hay en la pecera? (el tuyo + los compañeros)
+function ajolotesAdultos() {
+  let adultos = etapaActual() === "adulto" ? 1 : 0;
+  for (const companero of datosJuego.companeros) {
+    if (etapaDe(companero.segundosBuenCuidado) === "adulto") adultos++;
+  }
+  return adultos;
+}
+
+// La misión que toca ahora (o null si ya las cumpliste todas)
+function misionDeAhora() {
+  return MISIONES[datosJuego.misionActual] || null;
+}
+
+// Revisa si ya cumpliste la misión de ahora (se llama cada segundo).
+// Solo avanza UNA por vez, para que veas cada letrero.
+function revisarMisiones() {
+  // Solo en la pecera: así el letrero no tapa la ayuda, la tienda ni los minijuegos
+  if (k.getSceneName() !== "acuario") return;
+  const mision = misionDeAhora();
+  if (!mision || datosJuego.salud <= 0 || !mision.cumple()) return;
+  datosJuego.misionActual++;
+  datosJuego.monedas += mision.premio;
+  if (datosJuego.misionActual >= MISIONES.length) {
+    // ¡OBJETIVO CUMPLIDO! Premio especial: un trofeo dorado para la pecera
+    datosJuego.santuarioCompleto = true;
+    datosJuego.celebrarSantuario = true;
+    if (!datosJuego.comprados.includes("trofeoSantuario")) datosJuego.comprados.push("trofeoSantuario");
+    if (!datosJuego.decoracionesPuestas.includes("trofeoSantuario")) datosJuego.decoracionesPuestas.push("trofeoSantuario");
+  }
+  guardarPartida();
+  mostrarAvisoMision(mision);
+}
+
+// Letrero de "¡Misión cumplida!" (baja igual que el de los logros)
+function mostrarAvisoMision(mision) {
+  const lugar = k.get("avisoLogro").length;
+  const aviso = k.add([
+    k.rect(300, 42, { radius: 8 }),
+    k.pos(k.getCamPos().x, -30),
+    k.anchor("center"),
+    k.color(24, 70, 74),
+    k.outline(3, k.rgb(120, 240, 210)),
+    k.opacity(1),
+    k.lifespan(3.2, { fade: 0.5 }),
+    k.timer(),
+    "avisoLogro",
+  ]);
+  aviso.add([k.sprite("estrella"), k.pos(-128, 0), k.anchor("center"), k.scale(3), k.opacity(1)]);
+  aviso.add([k.text("¡Misión cumplida!", { size: 14 }), k.pos(-105, -9), k.anchor("left"), k.color(120, 240, 210), k.opacity(1)]);
+  aviso.add([k.text(mision.nombre + "  ·  +" + mision.premio + " monedas", { size: 11 }), k.pos(-105, 9), k.anchor("left"), k.opacity(1)]);
+  aviso.onUpdate(() => {
+    for (const hijo of aviso.children) hijo.opacity = aviso.opacity;
+  });
+  const centro = k.getCamPos().x;
   aviso.tween(-30, 95 + lugar * 48, 0.5, (y) => { aviso.pos = k.vec2(centro, y); }, k.easings.easeOutBack);
 }
 
@@ -2024,12 +2145,24 @@ function puntoDelJuego(evento) {
 
 const NOMBRES_AL_AZAR = ["Atl", "Xochi", "Axo", "Tlali", "Mochi", "Nube", "Kiki", "Lolo", "Chimal", "Rosita", "Pancho", "Meztli"];
 
-escena("nuevoAjolote", () => {
+// También sirve para ADOPTAR un compañero: irA("nuevoAjolote", { adoptar: true })
+escena("nuevoAjolote", (opciones = {}) => {
   centrarDiseno480(); // diseño de 480 de ancho, centrado
-  let colorElegido = datosJuego.color;
+  const adoptando = !!opciones.adoptar;
+  const precioAdopcion = PRECIOS_ADOPCION[datosJuego.companeros.length];
+  // Al adoptar, sugerimos un color distinto al de tu ajolote
+  const coloresUsados = [datosJuego.color, ...datosJuego.companeros.map((c) => c.color)];
+  const coloresLibres = COLORES_AJOLOTE.filter((c) => !coloresUsados.includes(c.id));
+  const sugerencias = coloresLibres.length ? coloresLibres : COLORES_AJOLOTE;
+  let colorElegido = adoptando
+    ? sugerencias[Math.floor(Math.random() * sugerencias.length)].id
+    : datosJuego.color;
   let nombre = "";
 
-  k.add([k.text("¡Conoce a tu ajolote!", { size: 24 }), k.pos(240, 22), k.anchor("center"), k.color(COLOR_DORADO)]);
+  k.add([k.text(adoptando ? "¡Adopta un ajolote!" : "¡Conoce a tu ajolote!", { size: 24 }), k.pos(240, 22), k.anchor("center"), k.color(COLOR_DORADO)]);
+  if (adoptando) {
+    k.add([k.text("Cuesta " + precioAdopcion + " monedas · tienes " + datosJuego.monedas, { size: 11 }), k.pos(240, 42), k.anchor("center"), k.color(190, 205, 225)]);
+  }
 
   // Vista previa: una larva (todos empiezan así) del color elegido
   const vista = k.add([
@@ -2107,6 +2240,7 @@ escena("nuevoAjolote", () => {
   });
   entrada.addEventListener("keydown", (evento) => {
     if (evento.key === "Enter") listo();
+    if (evento.key === "Escape" && adoptando) irA("tienda", { pestana: "ajolotes" });
   });
   // El celular solo abre el teclado si el foco se pide DURANTE el toque,
   // por eso escuchamos el toque directo en el canvas del juego.
@@ -2146,18 +2280,43 @@ escena("nuevoAjolote", () => {
       textoAviso.text = "¡Ponle un nombre! (o toca \"Al azar\")";
       return;
     }
+    if (adoptando) {
+      // Un compañero nuevo llega a la pecera (empieza como larva)
+      if (datosJuego.companeros.length >= MAXIMO_COMPANEROS) { irA("acuario"); return; }
+      if (datosJuego.monedas < precioAdopcion) {
+        textoAviso.text = "Te faltan monedas para adoptarlo";
+        return;
+      }
+      datosJuego.monedas -= precioAdopcion;
+      datosJuego.companeros.push({ nombre: limpio, color: colorElegido, segundosBuenCuidado: 0 });
+      guardarPartida();
+      revisarLogros();
+      irA("acuario", { bienvenida: limpio });
+      return;
+    }
     datosJuego.nombre = limpio;
     datosJuego.color = colorElegido;
     guardarPartida();
-    irA("acuario");
+    // La primera vez te explicamos cómo se juega
+    irA(datosJuego.vioInstrucciones ? "acuario" : "ayuda");
   }
-  crearBoton("¡Listo!", 240, 330, 160, listo);
+  if (adoptando) {
+    crearBoton("¡Adoptar!", 300, 330, 160, listo);
+    crearBoton("Cancelar", 130, 330, 120, () => irA("tienda", { pestana: "ajolotes" }));
+  } else {
+    crearBoton("¡Listo!", 240, 330, 160, listo);
+  }
 });
 
 // ===== 8. ESCENA DEL ACUARIO (juego principal) =====
-escena("acuario", () => {
+escena("acuario", (opciones = {}) => {
   detenerMusicaMinijuegos(); // al volver a la pecera, se apaga
   cargarMusicaMinijuegos();  // la vamos cargando para que esté lista al jugar
+  // ¿Nunca ha visto cómo se juega? (partidas de antes de que existiera la ayuda)
+  if (!datosJuego.vioInstrucciones) {
+    irA("ayuda");
+    return;
+  }
 
   // --- Fondo de la pecera (¡vivo!) ---
   // ⚡ OPTIMIZACIÓN: en vez de crear muchos objetos (agua, rayos de luz, plantas,
@@ -2691,6 +2850,94 @@ escena("acuario", () => {
     ajolote.wait(2, () => { textoMensaje.text = ""; });
   }
 
+  // --- LOS COMPAÑEROS: los otros ajolotes que adoptaste ---
+  // Cada uno nada a su propia altura (así no se amontonan) y de lado a lado.
+  // Crecen igual que el tuyo. Si los tocas, te saludan.
+  const ALTURAS_COMPANEROS = [128, 228, 152];
+  const companeros = datosJuego.companeros.slice(0, MAXIMO_COMPANEROS).map(crearCompanero);
+  function crearCompanero(datos, i) {
+    const etapaId = etapaDe(datos.segundosBuenCuidado);
+    const etapaC = ETAPAS[etapaId];
+    const escalaC = k.vec2(etapaC.escala);
+    const alturaBase = ALTURAS_COMPANEROS[i];
+    const companero = k.add([
+      k.sprite(spriteAjolote(datos.color, etapaId), { anim: "nadar" }),
+      k.pos(PECERA.izq + 60 + ((i * 151 + 70) % (ANCHO_PECERA - 120)), alturaBase),
+      k.anchor("center"),
+      k.scale(escalaC),
+      k.area(),
+      k.timer(),
+      "companero",
+      {
+        datos, etapaId,
+        direccion: i % 2 ? -1 : 1,
+        velocidad: 34 + i * 8,     // cada uno a su ritmo
+        fase: i * 2.1,
+        feliz: 0,                  // segundos que le dura la carita feliz
+        parpadeoHasta: 0,
+        proximoParpadeo: k.rand(1.5, 4),
+        cara: "nadar",
+      },
+    ]);
+    companero.onUpdate(() => {
+      // Nada de lado a lado (de noche, más rápido) y sube y baja suave
+      const vel = companero.velocidad * (1 + 0.5 * factorNoche());
+      let x = companero.pos.x + companero.direccion * vel * k.dt();
+      if (x > PECERA.der - 35) { x = PECERA.der - 35; companero.direccion = -1; }
+      if (x < PECERA.izq + 35) { x = PECERA.izq + 35; companero.direccion = 1; }
+      companero.pos = k.vec2(x, alturaBase + Math.sin(k.time() * 1.6 + companero.fase) * 8);
+      companero.flipX = companero.direccion < 0;
+      companero.feliz = Math.max(0, companero.feliz - k.dt());
+      // Parpadea de vez en cuando
+      companero.proximoParpadeo -= k.dt();
+      if (companero.proximoParpadeo <= 0) {
+        companero.proximoParpadeo = k.rand(2.5, 5.5);
+        companero.parpadeoHasta = k.time() + 0.14;
+      }
+      // Su cara depende de cómo está la pecera (comparten el agua y la comida)
+      let cara = "nadar";
+      if (companero.feliz > 0) cara = "feliz";
+      else if (datosJuego.alimentado < 30 || calcularLimpieza() < 40 || datosJuego.animo < 25) cara = "triste";
+      else if (k.time() < companero.parpadeoHasta) cara = "parpadeo";
+      if (cara !== companero.cara) {
+        companero.cara = cara;
+        companero.play(cara);
+      }
+    });
+    // Tocarlo: te saluda (y sube un poquito el ánimo de la pecera)
+    companero.onClick(() => {
+      if (companero.feliz > 1) return;
+      companero.feliz = 1.8;
+      datosJuego.saludosTotales++;
+      datosJuego.animo = Math.min(100, datosJuego.animo + 4);
+      corazones.pos = companero.pos.add(0, -16);
+      corazones.emit(4);
+      mostrarMensaje("¡Hola, " + datos.nombre + "!");
+      companero.tween(k.vec2(etapaC.escala * 1.27, etapaC.escala * 0.8), escalaC, 0.5, (escala) => {
+        companero.scale = escala;
+      }, k.easings.easeOutElastic);
+    });
+    // ¿Creció mientras no estabas? Te avisamos
+    if (datos.etapaVista && datos.etapaVista !== etapaId) {
+      k.wait(1 + i * 2.2, () => mostrarMensaje(datos.nombre + " creció: ¡ahora es " + etapaC.nombre.toLowerCase() + "!"));
+    }
+    datos.etapaVista = etapaId;
+    return companero;
+  }
+
+  // Si acabas de adoptar uno, le damos la bienvenida
+  if (opciones.bienvenida) {
+    const nuevo = companeros[companeros.length - 1];
+    k.wait(0.4, () => {
+      mostrarMensaje("¡Bienvenido, " + opciones.bienvenida + "!");
+      if (nuevo) {
+        nuevo.feliz = 2.5;
+        corazones.pos = nuevo.pos.add(0, -16);
+        corazones.emit(12);
+      }
+    });
+  }
+
   // --- Manchas de suciedad ---
   function agregarMancha() {
     const x = k.rand(PECERA.izq + 30, PECERA.der - 30);
@@ -2827,6 +3074,28 @@ escena("acuario", () => {
     guardarPartida();
     celebrarCrecimiento();
   }
+  function celebrarSantuario() {
+    lanzarConfeti();
+    if (!decoraciones.some((d) => d.sprite === "trofeoSantuario")) {
+      decoraciones.push({ sprite: "trofeoSantuario", pos: k.vec2(182 * ESTIRAR_X, ARENA_Y + 6) });
+    }
+    const letrero = k.add([
+      k.text("¡SANTUARIO COMPLETO!\nTus 4 ajolotes son adultos y felices", { size: 18, align: "center", width: ANCHO_PECERA - 40 }),
+      k.pos(CENTRO_X, 150),
+      k.anchor("center"),
+      k.color(COLOR_DORADO),
+      k.opacity(1),
+      k.scale(0),
+      k.timer(),
+      k.lifespan(5, { fade: 0.8 }),
+      k.z(120),
+    ]);
+    letrero.tween(0, 1, 0.5, (t) => { letrero.scale = k.vec2(t); }, k.easings.easeOutBack);
+    tiempoFeliz = 4;
+    for (const companero of companeros) companero.feliz = 4;
+    corazones.pos = ajolote.pos.add(0, -20);
+    corazones.emit(20);
+  }
   function celebrarCrecimiento() {
     const letrero = k.add([
       k.text(nombreAjolote() + " creció:\n¡ahora es " + etapa.nombre.toLowerCase() + "!", { size: 22, align: "center" }),
@@ -2853,7 +3122,7 @@ escena("acuario", () => {
     const punto = k.mousePos();
     if (!estaEnPecera(punto)) return;
     // Si tocaste una mancha, una moneda o al ajolote, eso tiene su propia acción
-    const tocoAlgo = ["mancha", "moneda", "ajolote", "botonLogros", "botonLibro", "arbol", "zonaContador"]
+    const tocoAlgo = ["mancha", "moneda", "ajolote", "companero", "botonLogros", "botonLibro", "botonAyuda", "botonMision", "arbol", "zonaContador"]
       // (las monedas que vuelan y las manchas que se limpian ya no tienen área: se saltan)
       .some((tag) => k.get(tag).some((cosa) => cosa.isHovering && cosa.isHovering()));
     if (tocoAlgo) return;
@@ -2951,6 +3220,56 @@ escena("acuario", () => {
   });
   k.onKeyPress("6", () => irA("libro"));
 
+  // Botón de ayuda "?" (Cómo jugar), junto al libro (o tecla 7)
+  const botonAyuda = k.add([
+    k.rect(22, 22, { radius: 11 }),
+    k.pos(PECERA.der - 82, PECERA.arriba + 20),
+    k.anchor("center"),
+    k.color(255, 200, 80),
+    k.outline(2, k.rgb(120, 70, 20)),
+    k.area(),
+    k.scale(1),
+    k.timer(),
+    // Sin z(): en v4000 los hijos (el "?") quedarían detrás
+    "botonAyuda",
+  ]);
+  botonAyuda.add([k.text("?", { size: 15 }), k.anchor("center"), k.color(COLOR_TEXTO_OSCURO)]);
+  botonAyuda.onClick(() => {
+    sonarClick();
+    irA("ayuda");
+  });
+  k.onKeyPress("7", () => irA("ayuda"));
+
+  // La MISIÓN de ahora, en la esquina de la pecera. Tócala para ver todas (o tecla 8)
+  function textoMision() {
+    const mision = misionDeAhora();
+    if (!mision) return "¡Santuario completo!";
+    return "Misión " + (datosJuego.misionActual + 1) + "/" + MISIONES.length + ": " + mision.descripcion +
+      (mision.progreso ? " (" + mision.progreso() + ")" : "");
+  }
+  const botonMision = k.add([
+    k.rect(100, 18, { radius: 5 }),
+    k.pos(PECERA.izq + 6, PECERA.arriba + 28),
+    k.color(24, 70, 74),
+    k.outline(1, k.rgb(120, 240, 210)),
+    k.area(),
+    "botonMision",
+  ]);
+  botonMision.add([k.sprite("estrella"), k.pos(10, 9), k.anchor("center"), k.scale(1.4)]);
+  const textoBotonMision = botonMision.add([k.text("", { size: 11 }), k.pos(20, 4), k.color(190, 255, 235)]);
+  function actualizarMision() {
+    const texto = textoMision();
+    if (textoBotonMision.text === texto) return; // solo si cambió
+    textoBotonMision.text = texto;
+    botonMision.width = textoBotonMision.width + 28;
+  }
+  actualizarMision();
+  botonMision.onClick(() => {
+    sonarClick();
+    irA("objetivo");
+  });
+  k.onKeyPress("8", () => irA("objetivo"));
+
   // Abre el menú de minijuegos (ahí se revisa si tiene hambre)
   function irAJugar() {
     irA("minijuegos");
@@ -3037,6 +3356,19 @@ escena("acuario", () => {
       irA("acuario");
       return;
     }
+    // Si un compañero creció, también volvemos a entrar (para su dibujo nuevo)
+    if (companeros.some((c) => etapaDe(c.datos.segundosBuenCuidado) !== c.etapaId)) {
+      irA("acuario");
+      return;
+    }
+    // ¡Objetivo cumplido! Fiesta en la pecera
+    // (esperamos a que se vayan los letreros de misión y logro)
+    if (datosJuego.celebrarSantuario && k.get("avisoLogro").length === 0) {
+      datosJuego.celebrarSantuario = false;
+      guardarPartida();
+      celebrarSantuario();
+    }
+    actualizarMision();
     tiempoFeliz = Math.max(0, tiempoFeliz - k.dt());
     revisarMoneda();
     revisarManchas();
@@ -3319,9 +3651,10 @@ function destelloRojo() {
 const COLORES_CONFETI = ["#ff5c8a", "#ffd23f", "#4cc9f0", "#52b788", "#ff9a5c", "#c77dff"].map((c) => k.rgb(c));
 function lanzarConfeti() {
   const piezas = modoLigero ? 20 : 45;
+  const izq = k.getCamPos().x - ANCHO_JUEGO / 2; // donde empieza la pantalla, esté donde esté la cámara
   for (let i = 0; i < piezas; i++) {
     k.add([
-      k.rect(4, 7), k.color(k.choose(COLORES_CONFETI)), k.pos(k.rand(IZQ_PANTALLA, IZQ_PANTALLA + ANCHO_JUEGO), k.rand(-60, -5)),
+      k.rect(4, 7), k.color(k.choose(COLORES_CONFETI)), k.pos(k.rand(izq, izq + ANCHO_JUEGO), k.rand(-60, -5)),
       k.anchor("center"), k.rotate(k.rand(0, 360)), k.opacity(1), k.lifespan(3, { fade: 1 }), k.z(300),
       {
         caida: k.rand(60, 130), giro: k.rand(-300, 300), fase: k.rand(0, 6),
@@ -3339,6 +3672,7 @@ function lanzarConfeti() {
 // con 0 a 3 estrellas. Si es récord, ¡confeti!
 function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas = 0 }) {
   datosJuego.monedas += monedas;
+  datosJuego.partidasJugadas++;
   datosJuego.animo = Math.min(100, datosJuego.animo + ANIMO_POR_JUGAR);
   datosJuego.alimentado = Math.max(0, datosJuego.alimentado - COMIDA_QUE_GASTA_JUGAR);
   guardarPartida();
@@ -5257,8 +5591,183 @@ escena("libro", () => {
   k.onKeyPress("escape", () => irA("acuario"));
 });
 
+// ===== 8h. CÓMO JUGAR (instrucciones) =====
+// Sale sola la primera vez. Después se abre con el botón "?" de la pecera (o la tecla 7).
+// "dibujo" es lo que se ve a la izquierda: un sprite, o "barras" (las 4 barras).
+const PAGINAS_AYUDA = [
+  { titulo: "¡Bienvenido!", dibujo: "ajolote",
+    texto: () => nombreAjolote() + " es un ajolote, un anfibio que en la naturaleza solo vive en los canales de Xochimilco, en México.\n\n" +
+      "Tú lo cuidas: dale de comer, mantén limpia su agua y juega con él.\n\n" +
+      "El tiempo pasa de verdad, aunque cierres el juego. ¡Visítalo seguido!" },
+  { titulo: "Lo que necesita", dibujo: "barras",
+    texto: () => "Arriba ves 4 barras:\n\n" +
+      "Comida: toca Comer (1). No le des si está lleno.\n" +
+      "Agua: toca las manchas para limpiarlas.\n" +
+      "Ánimo: toca Saludar (2) o tócalo a él.\n" +
+      "Salud: sube sola si lo cuidas bien. Si llega a 0, se despide.\n\n" +
+      "La burbujita sobre su cabeza te dice qué le falta." },
+  { titulo: "Monedas", dibujo: "moneda",
+    texto: () => "Cada 15 minutos cae una moneda en la pecera: tócala para guardarla.\n\n" +
+      "Si lo saludas 3 veces, la siguiente llega en solo 5 minutos.\n\n" +
+      "También ganas monedas en los minijuegos, con los logros, las misiones y el árbol de monedas." },
+  { titulo: "La tienda (3)", dibujo: "fiesta",
+    texto: () => "Compra sombreros, decoraciones, colores de arena y de agua, y el árbol de monedas.\n\n" +
+      "En la pestaña Ajolotes puedes ADOPTAR compañeros: hasta 4 ajolotes en tu pecera.\n\n" +
+      "Ojo: con más ajolotes la comida se acaba un poco más rápido." },
+  { titulo: "Minijuegos (4)", dibujo: "estrella",
+    texto: () => "Hay 5 minijuegos. Jugar lo pone contento y te da monedas, pero le da hambre: necesita algo de comida para poder jugar.\n\n" +
+      "En Atrapa la basura y Escapa de las carpas cada nivel es más difícil. ¿Llegarás al último?" },
+  { titulo: "Tu objetivo", dibujo: "trofeo",
+    texto: () => "Crea un SANTUARIO: que 4 ajolotes adultos vivan felices en tu pecera.\n\n" +
+      "Para llegar hay 7 misiones, una tras otra, y cada una da monedas. La de ahora sale en la pecera: tócala (o tecla 8) para verlas todas.\n\n" +
+      "Crecen con la pecera bien cuidada: a joven en 1 día y a adulto en 3." },
+  { titulo: "Más cosas", dibujo: "libro",
+    texto: () => "Trofeo (5): tus logros.\n" +
+      "Libro (6): datos y leyendas del ajolote.\n" +
+      "? (7): esta ayuda.\n" +
+      "Misión (8): tu objetivo.\n\n" +
+      "La pecera sigue la hora real: de noche se oscurece y los ajolotes nadan más.\n\n" +
+      "Y hay secretos escondidos... ¿los encontrarás?" },
+];
+
+escena("ayuda", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
+  datosJuego.vioInstrucciones = true;
+  guardarPartida();
+  let pagina = 0;
+  let contenido = [];
+
+  k.add([k.text("CÓMO JUGAR", { size: 24 }), k.pos(240, 20), k.anchor("center"), k.color(COLOR_DORADO)]);
+  k.add([k.rect(452, 266, { radius: 14 }), k.pos(240, 176), k.anchor("center"), k.color(34, 52, 84), k.outline(3, k.rgb(120, 160, 210))]);
+  // Ventanita redonda para el dibujo (como una pecera chiquita)
+  k.add([k.circle(66), k.pos(120, 160), k.anchor("center"), k.color(38, 108, 165), k.outline(3, k.rgb(190, 230, 255))]);
+
+  // Las 4 barras de ejemplo (para la página "Lo que necesita")
+  const BARRAS_EJEMPLO = [
+    { nombre: "Comida", color: k.rgb(255, 170, 60), valor: 0.8 },
+    { nombre: "Agua", color: k.rgb(90, 190, 255), valor: 0.6 },
+    { nombre: "Ánimo", color: k.rgb(255, 120, 180), valor: 0.9 },
+    { nombre: "Salud", color: k.rgb(110, 220, 120), valor: 1 },
+  ];
+  function crearBarrasEjemplo() {
+    const pos = k.vec2(0, 0);
+    const fondo = k.rgb(50, 50, 70);
+    return k.add([
+      k.pos(0, 0),
+      {
+        draw() {
+          BARRAS_EJEMPLO.forEach((barra, i) => {
+            const y = 112 + i * 26;
+            pos.x = 78;
+            pos.y = y;
+            textoRapido("ayuda-barra-" + i, { text: barra.nombre, pos, size: 11, color: COLOR_TEXTO });
+            pos.y = y + 13;
+            k.drawRect({ pos, width: 84, height: 7, color: fondo, radius: 3 });
+            const lleno = barra.valor * (0.85 + 0.15 * Math.sin(k.time() * 2 + i));
+            k.drawRect({ pos, width: 84 * lleno, height: 7, color: barra.color, radius: 3 });
+          });
+        },
+      },
+    ]);
+  }
+
+  function dibujarPagina() {
+    for (const o of contenido) o.destroy();
+    contenido = [];
+    const entrada = PAGINAS_AYUDA[pagina];
+    if (entrada.dibujo === "barras") {
+      contenido.push(crearBarrasEjemplo());
+    } else {
+      const esAjolote = entrada.dibujo === "ajolote";
+      contenido.push(k.add([
+        esAjolote ? k.sprite(spriteAjolote(), { anim: "nadar" }) : k.sprite(entrada.dibujo),
+        k.pos(120, 160), k.anchor("center"), k.scale(esAjolote ? ETAPAS[etapaActual()].escala * 1.6 : 6),
+        { update() { this.pos = k.vec2(120, 160 + Math.sin(k.time() * 2) * 5); } },
+      ]));
+    }
+    // Puntitos: en qué página vas
+    PAGINAS_AYUDA.forEach((_, i) => {
+      contenido.push(k.add([
+        k.circle(i === pagina ? 5 : 3.5), k.pos(120 - (PAGINAS_AYUDA.length - 1) * 7 + i * 14, 254), k.anchor("center"),
+        k.color(i === pagina ? COLOR_DORADO : k.rgb(110, 130, 160)),
+      ]));
+    });
+    contenido.push(k.add([k.text("Página " + (pagina + 1) + " de " + PAGINAS_AYUDA.length, { size: 10 }), k.pos(120, 276), k.anchor("center"), k.color(160, 180, 210)]));
+    // Título y texto a la derecha
+    contenido.push(k.add([k.text(entrada.titulo, { size: 18 }), k.pos(222, 58), k.anchor("left"), k.color(COLOR_DORADO)]));
+    contenido.push(k.add([k.text(entrada.texto(), { size: 11, width: 240, lineSpacing: 3 }), k.pos(222, 76), k.anchor("topleft")]));
+    // En la última página, "Siguiente" se vuelve "¡A jugar!"
+    textoSiguiente.text = pagina === PAGINAS_AYUDA.length - 1 ? "¡A jugar!" : "Siguiente >";
+  }
+
+  function cambiarPagina(cambio) {
+    if (pagina + cambio >= PAGINAS_AYUDA.length) {
+      irA("acuario");
+      return;
+    }
+    pagina = Math.max(0, pagina + cambio);
+    dibujarPagina();
+  }
+
+  crearBoton("< Anterior", 92, 338, 130, () => cambiarPagina(-1));
+  crearBoton("Cerrar (0)", 240, 338, 120, () => irA("acuario"));
+  const botonSiguiente = crearBoton("Siguiente >", 388, 338, 130, () => cambiarPagina(1));
+  const textoSiguiente = botonSiguiente.children[0];
+  dibujarPagina();
+  k.onKeyPress("left", () => { sonarClick(); cambiarPagina(-1); });
+  k.onKeyPress("right", () => { sonarClick(); cambiarPagina(1); });
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
+});
+
+// ===== 8i. TU OBJETIVO (lista de misiones) =====
+escena("objetivo", () => {
+  centrarDiseno480(); // diseño de 480 de ancho, centrado
+  const completo = datosJuego.santuarioCompleto;
+  k.add([k.text("TU OBJETIVO: UN SANTUARIO", { size: 22 }), k.pos(240, 18), k.anchor("center"), k.color(COLOR_DORADO)]);
+  k.add([
+    k.text(completo ? "¡Lo lograste! 4 ajolotes adultos y felices." : "Que 4 ajolotes adultos vivan felices en tu pecera", { size: 12 }),
+    k.pos(240, 40), k.anchor("center"), k.color(completo ? COLOR_DORADO : k.rgb(190, 205, 225)),
+  ]);
+
+  const colorHecha = k.rgb(40, 96, 66);
+  const colorAhora = k.rgb(50, 66, 100);
+  const colorFalta = k.rgb(30, 40, 58);
+  MISIONES.forEach((mision, i) => {
+    const hecha = i < datosJuego.misionActual;
+    const ahora = i === datosJuego.misionActual;
+    const fila = k.add([
+      k.rect(452, 33, { radius: 8 }),
+      k.pos(240, 72 + i * 37),
+      k.anchor("center"),
+      k.color(hecha ? colorHecha : ahora ? colorAhora : colorFalta),
+      k.outline(ahora ? 3 : 1, ahora ? COLOR_DORADO : k.rgb(70, 90, 120)),
+      k.scale(0),
+      k.timer(),
+    ]);
+    fila.wait(i * 0.05, () => {
+      fila.tween(0, 1, 0.25, (v) => { fila.scale = k.vec2(v); }, k.easings.easeOutBack);
+    });
+    // Número (o estrella si ya la hiciste)
+    if (hecha) fila.add([k.sprite("estrella"), k.pos(-206, 0), k.anchor("center"), k.scale(2)]);
+    else fila.add([k.text(String(i + 1), { size: 16 }), k.pos(-206, 0), k.anchor("center"), k.color(ahora ? COLOR_DORADO : k.rgb(110, 130, 160))]);
+    const claro = hecha || ahora;
+    fila.add([k.text(mision.nombre + ": " + mision.descripcion, { size: 12 }), k.pos(-188, -7), k.anchor("left"), k.color(claro ? COLOR_TEXTO : k.rgb(140, 155, 180))]);
+    const detalle = hecha ? "¡Cumplida!" : (mision.progreso ? "Llevas: " + mision.progreso() + " · " : "") + mision.pista;
+    fila.add([k.text(detalle, { size: 10 }), k.pos(-188, 8), k.anchor("left"), k.color(hecha ? k.rgb(150, 240, 170) : k.rgb(160, 180, 210))]);
+    // Premio
+    fila.add([k.sprite("moneda"), k.pos(176, 0), k.anchor("center"), k.scale(1.6)]);
+    fila.add([k.text("+" + mision.premio, { size: 12 }), k.pos(188, 0), k.anchor("left"), k.color(COLOR_DORADO)]);
+  });
+
+  crearBoton("Volver (0)", 240, 340, 160, () => irA("acuario"));
+  k.onKeyPress("0", () => irA("acuario"));
+  k.onKeyPress("escape", () => irA("acuario"));
+});
+
 // ===== 9. ESCENA DE LA TIENDA =====
-escena("tienda", () => {
+// irA("tienda", { pestana: "ajolotes" }) abre directo esa pestaña
+escena("tienda", (opciones = {}) => {
   centrarDiseno480(); // diseño de 480 de ancho, centrado
   // Pestañas de la tienda. "pecera" junta la arena y el agua.
   const PESTANAS = [
@@ -5266,9 +5775,10 @@ escena("tienda", () => {
     { id: "decoracion", nombre: "Decoración" },
     { id: "pecera", nombre: "Pecera" },
     { id: "arbol", nombre: "Árbol" },
+    { id: "ajolotes", nombre: "Ajolotes" },
   ];
   const POR_PAGINA = 6;
-  let pestana = 0;
+  let pestana = Math.max(0, PESTANAS.findIndex((p) => p.id === opciones.pestana));
   let pagina = 0;
   let objetosPagina = []; // lo que se borra al cambiar de pestaña o página
 
@@ -5288,10 +5798,10 @@ escena("tienda", () => {
   // --- Botones de las pestañas ---
   const botonesPestana = PESTANAS.map((p, i) => {
     const boton = k.add([
-      k.rect(108, 24, { radius: 8 }), k.pos(63 + i * 118, 74), k.anchor("center"),
+      k.rect(88, 24, { radius: 8 }), k.pos(240 + (i - 2) * 92, 74), k.anchor("center"),
       k.color(colorPestana), k.outline(2, COLOR_DORADO), k.area(), k.scale(1), k.timer(),
     ]);
-    boton.texto = boton.add([k.text(p.nombre, { size: 13 }), k.anchor("center")]);
+    boton.texto = boton.add([k.text(p.nombre, { size: 12 }), k.anchor("center")]);
     boton.onClick(() => {
       sonarClick();
       apachurrar(boton, 0.9);
@@ -5447,6 +5957,12 @@ escena("tienda", () => {
       return;
     }
 
+    // Pestaña de ajolotes: tu ajolote, sus compañeros y lugares para adoptar
+    if (PESTANAS[pestana].id === "ajolotes") {
+      dibujarAjolotes();
+      return;
+    }
+
     // Las demás pestañas: cuadrícula de 3 x 2 con páginas
     const lista = articulosDePestana();
     const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
@@ -5517,6 +6033,71 @@ escena("tienda", () => {
     }
   }
 
+  // --- Pestaña "Ajolotes": 4 lugares (el tuyo + 3 para adoptar) ---
+  function dibujarAjolotes() {
+    const todos = [
+      { nombre: nombreAjolote(), color: datosJuego.color, etapa: etapaActual(), tuyo: true },
+      ...datosJuego.companeros.map((c) => ({ nombre: c.nombre, color: c.color, etapa: etapaDe(c.segundosBuenCuidado) })),
+    ];
+    for (let lugar = 0; lugar < MAXIMO_COMPANEROS + 1; lugar++) {
+      const columna = lugar % 2;
+      const fila = Math.floor(lugar / 2);
+      const ajolote = todos[lugar];
+      const esAdoptar = !ajolote && lugar === todos.length; // el primer lugar libre
+      const tarjeta = k.add([
+        k.rect(210, 96, { radius: 10 }),
+        k.pos(130 + columna * 220, 142 + fila * 104),
+        k.anchor("center"),
+        k.color(ajolote ? colorTarjeta : esAdoptar ? k.rgb(60, 80, 50) : k.rgb(30, 42, 62)),
+        k.outline(3, esAdoptar ? COLOR_DORADO : k.rgb(120, 160, 210)),
+        k.area(),
+        k.scale(0),
+        k.timer(),
+      ]);
+      tarjeta.wait(lugar * 0.05, () => {
+        tarjeta.tween(0, 1, 0.25, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
+      });
+      if (ajolote) {
+        tarjeta.add([k.sprite(spriteAjolote(ajolote.color, ajolote.etapa), { anim: "nadar" }), k.pos(-58, 0), k.anchor("center"), k.scale(ETAPAS[ajolote.etapa].escala * 0.9)]);
+        tarjeta.add([k.text(ajolote.nombre, { size: 14 }), k.pos(-12, -16), k.anchor("left"), k.color(COLOR_DORADO)]);
+        tarjeta.add([k.text(ETAPAS[ajolote.etapa].nombre + (ajolote.tuyo ? " · el tuyo" : ""), { size: 11 }), k.pos(-12, 4), k.anchor("left")]);
+        const color = COLORES_AJOLOTE.find((c) => c.id === ajolote.color);
+        tarjeta.add([k.text(color ? color.nombre : "", { size: 10 }), k.pos(-12, 22), k.anchor("left"), k.color(160, 180, 210)]);
+      } else if (esAdoptar) {
+        const precio = PRECIOS_ADOPCION[datosJuego.companeros.length];
+        tarjeta.add([k.text("+", { size: 34 }), k.pos(-66, 0), k.anchor("center"), k.color(COLOR_DORADO)]);
+        tarjeta.add([k.text("Adoptar (1)", { size: 15 }), k.pos(-38, -14), k.anchor("left")]);
+        tarjeta.add([k.sprite("moneda"), k.pos(-30, 12), k.anchor("center"), k.scale(1.6)]);
+        tarjeta.add([k.text(precio + " monedas", { size: 12 }), k.pos(-20, 12), k.anchor("left"), k.color(COLOR_DORADO)]);
+        tarjeta.onClick(() => {
+          sonarClick();
+          apachurrar(tarjeta, 0.9);
+          adoptar();
+        });
+      } else {
+        tarjeta.add([k.text("Lugar libre", { size: 12 }), k.anchor("center"), k.color(110, 130, 160)]);
+      }
+      objetosPagina.push(tarjeta);
+    }
+    const nota = todos.length >= MAXIMO_COMPANEROS + 1
+      ? "¡Pecera llena! Máximo 4 ajolotes, para que naden a gusto."
+      : "Máximo 4 ajolotes. Con más ajolotes, la comida dura menos.";
+    objetosPagina.push(k.add([k.text(nota, { size: 11 }), k.pos(240, 301), k.anchor("center"), k.color(160, 180, 210)]));
+  }
+
+  function adoptar() {
+    if (datosJuego.companeros.length >= MAXIMO_COMPANEROS) {
+      mostrarMensaje("La pecera ya está llena (máximo 4).");
+      return;
+    }
+    const precio = PRECIOS_ADOPCION[datosJuego.companeros.length];
+    if (datosJuego.monedas < precio) {
+      mostrarMensaje("Te faltan monedas: cuesta " + precio + ".");
+      return;
+    }
+    irA("nuevoAjolote", { adoptar: true });
+  }
+
   function cambiarPestana(i) {
     pestana = (i + PESTANAS.length) % PESTANAS.length;
     pagina = 0;
@@ -5535,6 +6116,10 @@ escena("tienda", () => {
     k.onKeyPress(String(i), () => {
       if (PESTANAS[pestana].id === "arbol") {
         if (i === 1) mejorarArbol();
+        return;
+      }
+      if (PESTANAS[pestana].id === "ajolotes") {
+        if (i === 1) adoptar();
         return;
       }
       const tarjeta = objetosPagina.find((o) => o.articulo && objetosPagina.filter((x) => x.articulo).indexOf(o) === i - 1);
