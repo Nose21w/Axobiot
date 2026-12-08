@@ -190,6 +190,7 @@ const datosJuego = {
   minijuegoPerfecto: false,   // ¿terminó el minijuego sin tocar basura?
   nivelBasura: 1,             // el siguiente nivel de "Eliminar basura" (1 a 20)
   nivelCarpas: 1,             // siguiente nivel de "Escapa de las carpas" (16 = ganaste todos)
+  dificultad: "normal",       // dificultad de los minijuegos (ver DIFICULTADES)
   // --- Tu ajolote ---
   nombre: null,               // null = todavía no tiene nombre (se elige al empezar)
   color: "rosa",              // id de COLORES_AJOLOTE
@@ -240,6 +241,31 @@ const MAXIMO_MONEDAS_EN_PECERA = 5;    // no se juntan más monedas sin recoger
 const MINUTOS_MONEDA_NORMAL = 15;
 const MINUTOS_MONEDA_RAPIDA = 5;
 const SALUDOS_PARA_ACELERAR = 3;
+
+// ===== DIFICULTAD DE LOS MINIJUEGOS =====
+// Se elige en el menú de minijuegos. Mientras más difícil, todo va más rápido
+// pero ganas MÁS monedas (las monedas del juego se multiplican).
+// velocidad = qué tan rápido va todo · monedas = por cuánto se multiplican
+const DIFICULTADES = [
+  { id: "facil",   nombre: "Fácil",   velocidad: 0.75, monedas: 1,   color: [110, 220, 120],
+    descripcion: "Fácil: todo va más lento. Monedas normales (x1)." },
+  { id: "normal",  nombre: "Normal",  velocidad: 1,    monedas: 1.5, color: [255, 200, 80],
+    descripcion: "Normal: la velocidad de siempre. Monedas x1.5" },
+  { id: "dificil", nombre: "Difícil", velocidad: 1.3,  monedas: 2,   color: [255, 110, 110],
+    descripcion: "Difícil: ¡todo va más rápido! Monedas x2" },
+];
+function dificultadActual() {
+  return DIFICULTADES.find((d) => d.id === datosJuego.dificultad) || DIFICULTADES[1];
+}
+// En los juegos de niveles (que ya se ponen difíciles solos) el cambio es más suave
+function velocidadNiveles() {
+  return 1 + (dificultadActual().velocidad - 1) * 0.6;
+}
+// Monedas del juego multiplicadas por la dificultad (si ganaste algo, mínimo 1)
+function monedasConDificultad(monedas) {
+  if (monedas <= 0) return 0;
+  return Math.max(1, Math.round(monedas * dificultadActual().monedas));
+}
 
 // Minijuego "Atrapa la comida"
 const SEGUNDOS_MINIJUEGO = 30;
@@ -3834,7 +3860,10 @@ function lanzarConfeti() {
 // --- Pantalla de premio (igual para todos los minijuegos) ---
 // Dan monedas, suben el ánimo, bajan la comida y muestran un panel
 // con 0 a 3 estrellas. Si es récord, ¡confeti!
-function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas = 0 }) {
+function premiarMinijuego({ titulo, resultado, monedas: monedasBase, nuevoRecord, estrellas = 0 }) {
+  // Las monedas se multiplican según la dificultad
+  const dificultad = dificultadActual();
+  const monedas = monedasConDificultad(monedasBase);
   datosJuego.monedas += monedas;
   datosJuego.partidasJugadas++;
   datosJuego.animo = Math.min(100, datosJuego.animo + ANIMO_POR_JUGAR);
@@ -3880,8 +3909,9 @@ function premiarMinijuego({ titulo, resultado, monedas, nuevoRecord, estrellas =
     panel.add([k.text("¡Nuevo récord!", { size: 15 }), k.pos(0, 8), k.anchor("center"), k.color(255, 150, 190)]);
   }
   panel.add([k.sprite("moneda"), k.pos(-58, 34), k.anchor("center"), k.scale(2)]);
-  panel.add([k.text("+" + monedas + " monedas", { size: 16 }), k.pos(-42, 34), k.anchor("left"), k.color(COLOR_DORADO)]);
-  panel.add([k.text("Ánimo +" + ANIMO_POR_JUGAR + "   ·   Comida -" + COMIDA_QUE_GASTA_JUGAR, { size: 13 }), k.pos(0, 58), k.anchor("center"), k.color(190, 205, 225)]);
+  panel.add([k.text("+" + monedas + " monedas" + (monedas > 0 ? " (x" + dificultad.monedas + ")" : ""), { size: 16 }), k.pos(-42, 34), k.anchor("left"), k.color(COLOR_DORADO)]);
+  panel.add([k.text(dificultad.nombre, { size: 13 }), k.pos(-70, 58), k.anchor("right"), k.color(k.rgb(...dificultad.color))]);
+  panel.add([k.text("·  Ánimo +" + ANIMO_POR_JUGAR + "  ·  Comida -" + COMIDA_QUE_GASTA_JUGAR, { size: 13 }), k.pos(-62, 58), k.anchor("left"), k.color(190, 205, 225)]);
   // El botón aparece cuando el panel ya terminó de salir
   panel.wait(0.35, () => {
     const boton = crearBoton("Volver (0)", 240, 268, 160, () => irA("minijuegos"));
@@ -3965,7 +3995,7 @@ escena("jugar", () => {
     const esBasura = k.rand() < 0.25; // 1 de cada 4 es basura
     const comida = k.choose(COMIDAS);
     // Mientras más avanza el juego, más rápido caen
-    const rapidez = 90 + (SEGUNDOS_MINIJUEGO - tiempo) * 5;
+    const rapidez = (90 + (SEGUNDOS_MINIJUEGO - tiempo) * 5) * dificultadActual().velocidad;
     const x = k.rand(30, 450);
     k.add([
       k.sprite(esBasura ? "basura" : comida.sprite),
@@ -3993,7 +4023,7 @@ escena("jugar", () => {
       },
     ]);
   }
-  const relojCaida = k.loop(0.6, soltarCosa);
+  const relojCaida = k.loop(0.6 / dificultadActual().velocidad, soltarCosa); // más difícil = cae más seguido
 
   // --- Atrapar ---
   jugador.onCollide("comidaQueCae", (comida) => {
@@ -4171,7 +4201,7 @@ escena("limpiar", () => {
     const lugar = k.choose(vacios);
     const esAjolotito = k.rand() < 0.2; // 1 de cada 5 es un ajolotito
     // Mientras más avanza el juego, menos tiempo se queda afuera
-    const segundosAfuera = 1.5 - (SEGUNDOS_LIMPIA - tiempo) * 0.025;
+    const segundosAfuera = (1.5 - (SEGUNDOS_LIMPIA - tiempo) * 0.025) / dificultadActual().velocidad;
     const cosa = k.add([
       esAjolotito ? k.sprite("ajolote-rosa-larva", { anim: "nadar" }) : k.sprite("basura"),
       k.pos(lugar.pos),
@@ -4196,7 +4226,7 @@ escena("limpiar", () => {
   function programarSiguiente() {
     if (terminado) return;
     sacarAlgo();
-    k.wait(Math.max(0.4, 0.85 - (SEGUNDOS_LIMPIA - tiempo) * 0.015), programarSiguiente);
+    k.wait(Math.max(0.4, 0.85 - (SEGUNDOS_LIMPIA - tiempo) * 0.015) / dificultadActual().velocidad, programarSiguiente);
   }
   // Empieza después de la cuenta regresiva (ver abajo)
 
@@ -4343,7 +4373,17 @@ escena("memorama", () => {
       tarjeta.tween(0, 1, 0.3, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
     });
   });
-  k.wait(0.1 + tarjetas.length * 0.06 + 0.3, () => { esperando = false; });
+  const finReparto = 0.1 + tarjetas.length * 0.06 + 0.3;
+  if (dificultadActual().id === "facil") {
+    // En Fácil te enseñamos todas las cartas un momento antes de empezar
+    k.wait(finReparto, () => { for (const t of tarjetas) animarVolteo(t, true); });
+    k.wait(finReparto + 2.2, () => {
+      for (const t of tarjetas) animarVolteo(t, false);
+      esperando = false;
+    });
+  } else {
+    k.wait(finReparto, () => { esperando = false; });
+  }
 
   // Animación de voltear: se "aplasta" de lado, cambia de cara y se abre
   function animarVolteo(tarjeta, mostrarCara) {
@@ -4399,8 +4439,10 @@ escena("memorama", () => {
       esperando = true;
       const par = [primera, segunda];
       primera = null;
-      k.wait(0.45, () => { for (const t of par) temblar(t); });
-      k.wait(0.9, () => {
+      // Más difícil = menos tiempo para ver las cartas equivocadas
+      const vistazo = 1 / dificultadActual().velocidad;
+      k.wait(0.45 * vistazo, () => { for (const t of par) temblar(t); });
+      k.wait(0.9 * vistazo, () => {
         for (const t of par) animarVolteo(t, false);
         esperando = false;
       });
@@ -4600,7 +4642,10 @@ escena("atrapaBasura", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   // Juegas el siguiente nivel que no has ganado (o el 20 si ya los ganaste todos)
   const nivel = Math.min(datosJuego.nivelBasura, NIVEL_FINAL_BASURA);
-  const config = configurarNivelBasura(nivel);
+  const config = { ...configurarNivelBasura(nivel) };
+  // La dificultad elegida acelera la caída y la hace más seguida
+  config.velocidadCaida *= velocidadNiveles();
+  config.intervalo /= velocidadNiveles();
   let atrapadas = 0;
   let fallos = 0;
   let terminado = false;
@@ -5006,7 +5051,10 @@ escena("carpas", () => {
   empezarMusicaMinijuegos(); // si ya suena, sigue sonando
   // Juegas el siguiente nivel que no has ganado (o el 15 si ya los ganaste todos)
   const nivel = Math.min(datosJuego.nivelCarpas, NIVEL_FINAL_CARPAS);
-  const config = configurarNivelCarpas(nivel);
+  const config = { ...configurarNivelCarpas(nivel) };
+  // La dificultad elegida acelera el canal y la basura sale más seguido
+  config.velocidad *= velocidadNiveles();
+  config.intervalo /= velocidadNiveles();
   let vidas = VIDAS_CARPAS;
   let golpes = 0;
   let metros = 0;
@@ -5486,19 +5534,60 @@ escena("minijuegos", () => {
       { update() { this.pos = k.vec2(x, 26 + Math.sin(k.time() * 3 - i * 0.5) * 4); } },
     ]);
   });
-  k.add([
-    k.text("Jugar sube el ánimo (+" + ANIMO_POR_JUGAR + ") pero da hambre (-" + COMIDA_QUE_GASTA_JUGAR + ")", { size: 12 }),
-    k.pos(240, 56),
-    k.anchor("center"),
-    k.color(200, 215, 240),
-  ]);
   const textoMensaje = k.add([k.text("", { size: 14 }), k.pos(240, 304), k.anchor("center"), k.color(255, 150, 150), k.timer(), k.z(50)]);
+
+  // --- SELECTOR DE DIFICULTAD (tocar, o flechas ← →) ---
+  // Mientras más difícil, más rápido va todo y más monedas te da.
+  const colorPildora = k.rgb(26, 38, 66);
+  const pildoras = DIFICULTADES.map((dif, i) => {
+    const color = k.rgb(...dif.color);
+    const pildora = k.add([
+      k.rect(112, 20, { radius: 10 }),
+      k.pos(240 + (i - 1) * 118, 58),
+      k.anchor("center"),
+      k.color(colorPildora),
+      k.outline(2, color),
+      k.area(),
+      k.scale(1),
+      k.timer(),
+    ]);
+    pildora.texto = pildora.add([k.text(dif.nombre + "  x" + dif.monedas, { size: 12 }), k.anchor("center"), k.color(color)]);
+    pildora.onClick(() => {
+      sonarClick();
+      apachurrar(pildora, 0.9);
+      elegirDificultad(i);
+    });
+    return { pildora, dif, color };
+  });
+  function pintarDificultad() {
+    for (const { pildora, dif, color } of pildoras) {
+      const elegida = dif.id === dificultadActual().id;
+      pildora.color = elegida ? color : colorPildora;
+      pildora.texto.color = elegida ? k.rgb(24, 20, 30) : color;
+    }
+  }
+  let avisoDificultad = 0; // para que el aviso viejo no borre uno nuevo
+  function elegirDificultad(i) {
+    datosJuego.dificultad = DIFICULTADES[i].id;
+    guardarPartida();
+    pintarDificultad();
+    const este = ++avisoDificultad;
+    textoMensaje.text = DIFICULTADES[i].descripcion;
+    textoMensaje.color = k.rgb(...DIFICULTADES[i].color);
+    textoMensaje.wait(2.5, () => { if (este === avisoDificultad) textoMensaje.text = ""; });
+  }
+  pintarDificultad();
+  const indiceDificultad = () => DIFICULTADES.indexOf(dificultadActual());
+  k.onKeyPress("left", () => elegirDificultad(Math.max(0, indiceDificultad() - 1)));
+  k.onKeyPress("right", () => elegirDificultad(Math.min(DIFICULTADES.length - 1, indiceDificultad() + 1)));
 
   function elegir(minijuego) {
     // Jugar da hambre: si tiene mucha hambre, primero que coma
     if (datosJuego.alimentado < COMIDA_PARA_JUGAR) {
+      const este = ++avisoDificultad;
       textoMensaje.text = "Tu ajolote tiene hambre. ¡Primero dale de comer!";
-      textoMensaje.wait(2.5, () => { textoMensaje.text = ""; });
+      textoMensaje.color = k.rgb(255, 150, 150);
+      textoMensaje.wait(2.5, () => { if (este === avisoDificultad) textoMensaje.text = ""; });
       return;
     }
     irA(minijuego.escena);
@@ -5780,6 +5869,7 @@ const PAGINAS_AYUDA = [
       "Ojo: con más ajolotes la comida se acaba un poco más rápido." },
   { titulo: "Minijuegos (4)", dibujo: "estrella",
     texto: () => "Hay 5 minijuegos. Jugar lo pone contento y te da monedas, pero le da hambre: necesita algo de comida para poder jugar.\n\n" +
+      "Arriba del menú eliges la dificultad (o con ← →): Fácil x1, Normal x1.5 o Difícil x2. ¡Más difícil, más monedas!\n\n" +
       "En Eliminar basura y Escapa de las carpas cada nivel es más difícil. ¿Llegarás al último?" },
   { titulo: "Tu objetivo", dibujo: "trofeo",
     texto: () => "Crea un SANTUARIO: que 4 ajolotes adultos vivan felices en tu pecera.\n\n" +

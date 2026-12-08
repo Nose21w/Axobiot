@@ -81,6 +81,9 @@ para girar el celular.
   **leyendas** (como la de Xólotl). Pasa las hojas con ← →. Leerlo completo da un logro.
 - **Día N** (arriba a la derecha): cuántos días lleva vivo tu ajolote.
 - **4 / Jugar**: abre el menú de **minijuegos** (elige con el dedo o con las teclas 1 a 5).
+  Arriba del menú se elige la **dificultad** (tocando o con ← →): **Fácil** (todo más lento, monedas x1),
+  **Normal** (monedas x1.5) o **Difícil** (todo más rápido, monedas x2). En Fácil el memorama te enseña
+  las cartas al empezar. Ver `DIFICULTADES` en `main.js`.
   Todos dan monedas, suben el ánimo y dan hambre; si tiene mucha hambre, primero hay que alimentarlo.
   1. **Atrapa la comida**: muévete con ← →, las teclas 1/2 o tocando. Atrapa gusanos y esquiva la basura (10 bocados = 1 moneda).
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
