@@ -39,10 +39,21 @@ para girar el celular.
 - **Click en las manchas**: limpias el agua.
 - **Monedas**: cae una cada 15 min (5 min si saludas 3 veces). Click para recogerla.
 - **3 / Tienda**: pestañas de **Sombreros**, **Decoración**, **Pecera** (color de arena y de agua),
-  **Árbol** y **Ajolotes**. Con teclas: 1–6 elige artículo, ← → cambia de página, ↑ ↓ cambia de pestaña.
-- **Árbol de monedas**: se compra en la tienda, se planta en la pecera y da monedas con el tiempo
-  (aunque el juego esté cerrado). Tócalo para cosechar. Tiene 5 niveles: cada mejora da monedas
-  más seguido y guarda más (ver `NIVELES_ARBOL` en `main.js`).
+  **Plantas** y **Ajolotes**. Con teclas: 1–6 elige artículo, ← → cambia de página, ↑ ↓ cambia de pestaña.
+- **Plantas de monedas**: 4 plantas de acuario de verdad, dibujadas para que se parezcan a las reales.
+  Se compran en la tienda, se plantan en la pecera y dan monedas con el tiempo (aunque el juego esté
+  cerrado). Tócalas para cosechar. Cada una tiene un **rango**: mientras más alto, más monedas da en
+  cada cosecha. Y cada una se mejora hasta el **nivel 3** (crece, da más seguido y guarda más):
+
+  | Planta | Rango | Monedas por cosecha | Nivel 1 → 3 |
+  |---|---|---|---|
+  | Musgo de Java | Común | 1 | cada 20 → 10 min |
+  | Cola de zorro | Rara | 2 | cada 25 → 15 min |
+  | Anubias | Épica | 3 | cada 30 → 20 min |
+  | Espada amazónica | Legendaria | 5 | cada 40 → 25 min |
+
+  Precios y números en `PLANTAS` dentro de `main.js`. Las partidas que tenían el árbol de monedas
+  lo cambian por un Musgo de Java del nivel parecido.
 - **Más ajolotes**: en la pestaña **Ajolotes** de la tienda adoptas compañeros (15, 25 y 35 monedas),
   cada uno con su nombre y color. **Máximo 4 ajolotes** en la pecera (`MAXIMO_COMPANEROS`), para que no
   se amontone. Nadan a distintas alturas, crecen con el buen cuidado y te saludan si los tocas.
@@ -50,7 +61,7 @@ para girar el celular.
 - **7 / Cómo jugar** (botón **?** en la pecera): 7 páginas de instrucciones. Sale sola la primera vez.
 - **8 / Objetivo** (la misión que sale en la pecera): la meta del juego es crear un **santuario**,
   con **4 ajolotes adultos** y felices. Se llega cumpliendo 7 misiones en orden (cada una da monedas):
-  ponerle nombre, dejar la pecera sin manchas, terminar 3 minijuegos, plantar el árbol de monedas,
+  ponerle nombre, dejar la pecera sin manchas, terminar 3 minijuegos, plantar tu primera planta,
   adoptar otro ajolote, que el tuyo llegue a adulto y tener 4 adultos. Al final: fiesta, un
   **trofeo dorado** para la pecera y el logro "Santuario" (ver `MISIONES` en `main.js`).
 - **5 / Trofeo** (esquina de la pecera): tus logros. Cada logro da 1 moneda.

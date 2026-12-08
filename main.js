@@ -161,10 +161,9 @@ const datosJuego = {
   decoracionesPuestas: [],    // ids de las decoraciones en la pecera
   arenaPuesta: "dorada",      // color de la arena de la pecera
   aguaPuesta: "azul",         // color del agua de la pecera
-  // --- Árbol de monedas ---
-  arbolNivel: 0,              // 0 = no lo has comprado
-  monedasArbol: 0,            // monedas colgando, listas para cosechar
-  segundosArbol: 0,           // tiempo para la siguiente moneda del árbol
+  // --- Plantas de monedas ---
+  // id de la planta → { nivel (1 a 3), monedas (listas para cosechar), segundos (para la siguiente) }
+  plantas: {},
   // --- Secretos ---
   bufonDesbloqueado: false,   // easter egg de las cartas
   manosVistas: [],            // qué manos de cartas ya sacaste (colección)
@@ -267,19 +266,178 @@ function monedasMemorama(movimientos) {
 // así 1 minuto real = 1 hora del juego. Antes de entregar, regrésalo a 1.
 const VELOCIDAD_DEL_TIEMPO = 1;
 
-// ===== ÁRBOL DE MONEDAS =====
-// Se compra en la tienda, se planta en la pecera y da monedas con el tiempo.
-// Cada mejora da monedas más seguido y puede guardar más antes de llenarse.
-// (nivel 0 = no comprado; "precio" = lo que cuesta llegar a ese nivel)
-const NIVELES_ARBOL = [
-  null,
-  { minutos: 20, maximo: 3, precio: 8 },
-  { minutos: 15, maximo: 5, precio: 10 },
-  { minutos: 10, maximo: 8, precio: 15 },
-  { minutos: 7, maximo: 12, precio: 22 },
-  { minutos: 5, maximo: 20, precio: 30 },
+// ===== PLANTAS DE MONEDAS =====
+// 4 plantas de acuario de verdad. Se compran en la tienda, se plantan en la pecera
+// y dan monedas con el tiempo (aunque el juego esté cerrado). Tócalas para cosechar.
+// Cada una tiene un RANGO: mientras más alto, más monedas da en cada cosecha.
+// Y cada una se puede mejorar hasta el nivel 3 (crece y da más seguido).
+// niveles[n]: minutos = cada cuánto da · maximo = cuántas monedas guarda · precio = lo que cuesta llegar a ese nivel
+const RANGOS = {
+  comun:      { nombre: "Común",      color: [176, 196, 206] },
+  rara:       { nombre: "Rara",       color: [96, 176, 255] },
+  epica:      { nombre: "Épica",      color: [196, 120, 255] },
+  legendaria: { nombre: "Legendaria", color: [255, 196, 60] },
+};
+const PLANTAS = [
+  { id: "musgo", nombre: "Musgo de Java", rango: "comun", x: 345, monedasPorCosecha: 1,
+    niveles: [{ minutos: 20, maximo: 3, precio: 5 }, { minutos: 15, maximo: 5, precio: 8 }, { minutos: 10, maximo: 8, precio: 12 }],
+    dato: "Se pega a troncos y piedras y casi no necesita luz." },
+  { id: "colaZorro", nombre: "Cola de zorro", rango: "rara", x: 422, monedasPorCosecha: 2,
+    niveles: [{ minutos: 25, maximo: 4, precio: 10 }, { minutos: 20, maximo: 6, precio: 15 }, { minutos: 15, maximo: 10, precio: 22 }],
+    dato: "Crece muy rápido y sus hojitas finas parecen plumas." },
+  { id: "anubias", nombre: "Anubias", rango: "epica", x: 268, monedasPorCosecha: 3,
+    niveles: [{ minutos: 30, maximo: 6, precio: 18 }, { minutos: 25, maximo: 9, precio: 26 }, { minutos: 20, maximo: 12, precio: 36 }],
+    dato: "Hojas gruesas y brillantes. Crece lento, pero es muy resistente." },
+  { id: "espada", nombre: "Espada amazónica", rango: "legendaria", x: 150, monedasPorCosecha: 5,
+    niveles: [{ minutos: 40, maximo: 10, precio: 30 }, { minutos: 30, maximo: 15, precio: 42 }, { minutos: 25, maximo: 25, precio: 60 }],
+    dato: "Viene del río Amazonas: sus hojas largas forman una gran roseta." },
 ];
-const NIVEL_MAXIMO_ARBOL = NIVELES_ARBOL.length - 1;
+const NIVEL_MAXIMO_PLANTA = 3;
+
+// ¿Cuántas plantas tienes plantadas?
+function plantasPlantadas() {
+  return PLANTAS.filter((planta) => datosJuego.plantas[planta.id]).length;
+}
+
+// --- Cómo se ve cada planta (dibujada con código para que se parezca a la real) ---
+// Se dibuja con la base en (0, 0), creciendo hacia arriba. "escala" = qué tan grande.
+// Medidas de cada planta (en escala 1): para la zona que se toca y las monedas.
+const MEDIDAS_PLANTA = {
+  musgo:     { alto: 24, ancho: 50 },
+  colaZorro: { alto: 82, ancho: 44 },
+  anubias:   { alto: 40, ancho: 50 },
+  espada:    { alto: 78, ancho: 74 },
+};
+const COLORES_PLANTA = {
+  espada1: k.rgb(58, 148, 66), espada2: k.rgb(92, 184, 86), espadaVena: k.rgb(176, 230, 156), peciolo: k.rgb(76, 140, 62),
+  zorro1: k.rgb(96, 190, 70), zorro2: k.rgb(136, 216, 98), zorroTallo: k.rgb(66, 134, 58),
+  anubias1: k.rgb(30, 96, 48), anubias2: k.rgb(44, 120, 60), anubiasVena: k.rgb(96, 160, 100), anubiasBrillo: k.rgb(150, 200, 150),
+  rizoma: k.rgb(92, 104, 58), roca: k.rgb(108, 110, 120), rocaClara: k.rgb(140, 142, 152),
+  madera: k.rgb(106, 72, 42), maderaClara: k.rgb(138, 96, 58),
+  musgo: [k.rgb(38, 94, 40), k.rgb(56, 118, 50), k.rgb(76, 140, 60), k.rgb(102, 162, 74)],
+};
+const posPlantaA = k.vec2(0, 0);
+const posPlantaB = k.vec2(0, 0);
+
+// Un número "al azar" que siempre es el mismo para el mismo i (así el musgo no cambia de forma)
+function azarDe(i) {
+  const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// Hoja ovalada que sale de (x, y) con un ángulo (0 = hacia arriba, en grados)
+function dibujarHoja(x, y, angulo, largo, ancho, color, colorVena) {
+  k.pushTransform();
+  k.pushTranslate(k.vec2(x, y));
+  k.pushRotate(angulo);
+  posPlantaA.x = 0;
+  posPlantaA.y = -largo / 2;
+  k.drawEllipse({ pos: posPlantaA, radiusX: ancho / 2, radiusY: largo / 2, color });
+  if (colorVena) {
+    posPlantaA.y = -largo * 0.08;
+    posPlantaB.x = 0;
+    posPlantaB.y = -largo * 0.92;
+    k.drawLine({ p1: posPlantaA, p2: posPlantaB, width: 1, color: colorVena, opacity: 0.85 });
+  }
+  k.popTransform();
+}
+
+function linea(x1, y1, x2, y2, ancho, color) {
+  posPlantaA.x = x1; posPlantaA.y = y1;
+  posPlantaB.x = x2; posPlantaB.y = y2;
+  k.drawLine({ p1: posPlantaA, p2: posPlantaB, width: ancho, color });
+}
+
+function dibujarPlanta(id, escala, t) {
+  const c = COLORES_PLANTA;
+  if (id === "espada") {
+    // ESPADA AMAZÓNICA: roseta de hojas largas en forma de lanza, con tallitos (pecíolos)
+    // que salen todos del centro y se abren como abanico.
+    const hojas = 9;
+    for (let i = 0; i < hojas; i++) {
+      const lado = i / (hojas - 1) - 0.5;                // -0.5 (izquierda) a 0.5 (derecha)
+      const angulo = lado * 130 + Math.sin(t * 1.1 + i) * 3;
+      const largoTallo = (14 + (1 - Math.abs(lado) * 1.4) * 16) * escala;
+      const rad = angulo * Math.PI / 180;
+      const fx = Math.sin(rad) * largoTallo;
+      const fy = -Math.cos(rad) * largoTallo;
+      linea(0, 0, fx, fy, 1.6, c.peciolo);
+      const largoHoja = (30 + (1 - Math.abs(lado) * 1.2) * 22) * escala;
+      dibujarHoja(fx, fy, angulo, largoHoja, 9 * escala, i % 2 ? c.espada1 : c.espada2, c.espadaVena);
+    }
+  } else if (id === "colaZorro") {
+    // COLA DE ZORRO: tallos altos y delgados llenos de hojitas finas como agujas,
+    // en "pisos" alrededor del tallo: se ve como un plumero esponjado.
+    const tallos = 4;
+    const paso = modoLigero ? 7 : 4.5;
+    for (let n = 0; n < tallos; n++) {
+      const baseX = (n - (tallos - 1) / 2) * 9 * escala;
+      const alto = (62 + azarDe(n + 3) * 22) * escala;
+      const curva = Math.sin(t * 1.3 + n * 1.7) * 6 * escala;
+      let antX = baseX;
+      let antY = 0;
+      for (let y = 0; y <= alto; y += paso) {
+        const avance = y / alto;
+        const x = baseX + curva * avance * avance;
+        linea(antX, -antY, x, -y, 1.4, c.zorroTallo);
+        antX = x;
+        antY = y;
+        if (y < 6) continue;
+        const aguja = (8 - avance * 4) * escala;      // más cortas hacia la punta
+        const color = (Math.floor(y / paso) + n) % 2 ? c.zorro1 : c.zorro2;
+        linea(x, -y, x - aguja, -y - aguja * 0.35, 1, color);
+        linea(x, -y, x + aguja, -y - aguja * 0.35, 1, color);
+        linea(x, -y, x - aguja * 0.6, -y - aguja * 0.8, 1, color);
+        linea(x, -y, x + aguja * 0.6, -y - aguja * 0.8, 1, color);
+      }
+    }
+  } else if (id === "anubias") {
+    // ANUBIAS: amarrada a una piedra; un rizoma (tallo grueso acostado) del que salen
+    // hojas anchas, gruesas, verde oscuro y brillantes.
+    posPlantaA.x = 0; posPlantaA.y = -6 * escala;
+    k.drawEllipse({ pos: posPlantaA, radiusX: 22 * escala, radiusY: 8 * escala, color: c.roca });
+    posPlantaA.x = -6 * escala; posPlantaA.y = -9 * escala;
+    k.drawEllipse({ pos: posPlantaA, radiusX: 9 * escala, radiusY: 3 * escala, color: c.rocaClara });
+    linea(-16 * escala, -12 * escala, 16 * escala, -11 * escala, 4 * escala, c.rizoma);
+    const hojas = 6;
+    for (let i = 0; i < hojas; i++) {
+      const lado = i / (hojas - 1) - 0.5;
+      const x = lado * 28 * escala;
+      const angulo = lado * 110 + Math.sin(t * 0.9 + i * 1.3) * 2;
+      const rad = angulo * Math.PI / 180;
+      const largoTallo = 6 * escala;
+      const fx = x + Math.sin(rad) * largoTallo;
+      const fy = -12 * escala - Math.cos(rad) * largoTallo;
+      linea(x, -12 * escala, fx, fy, 1.6, c.rizoma);
+      const largo = (22 + (1 - Math.abs(lado)) * 6) * escala;
+      dibujarHoja(fx, fy, angulo, largo, 14 * escala, i % 2 ? c.anubias1 : c.anubias2, c.anubiasVena);
+      // brillo de la hoja (son cerosas)
+      dibujarHoja(fx + Math.sin(rad) * largo * 0.35, fy - Math.cos(rad) * largo * 0.35, angulo - 8, largo * 0.35, 3 * escala, c.anubiasBrillo, null);
+    }
+  } else {
+    // MUSGO DE JAVA: un pedazo de tronco cubierto de musgo: muchas hojitas diminutas
+    // que forman "nubes" esponjosas, con hilitos que flotan.
+    posPlantaA.x = -24 * escala; posPlantaA.y = -9 * escala;
+    k.drawRect({ pos: posPlantaA, width: 48 * escala, height: 9 * escala, radius: 4 * escala, color: c.madera });
+    posPlantaA.x = -18 * escala; posPlantaA.y = -7 * escala;
+    k.drawRect({ pos: posPlantaA, width: 30 * escala, height: 2 * escala, color: c.maderaClara });
+    const puntos = modoLigero ? 50 : 110;
+    for (let i = 0; i < puntos; i++) {
+      const x = (azarDe(i) - 0.5) * 50 * escala;
+      const montana = 1 - Math.abs(x / (25 * escala)); // más alto en medio
+      const y = -8 * escala - azarDe(i + 500) * (6 + montana * 14) * escala;
+      const tam = (1.5 + azarDe(i + 900) * 2) * escala;
+      posPlantaA.x = x + Math.sin(t * 1.5 + i) * 0.6;
+      posPlantaA.y = y;
+      k.drawRect({ pos: posPlantaA, width: tam, height: tam, color: c.musgo[i % 4] });
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = (azarDe(i + 40) - 0.5) * 40 * escala;
+      const y = -18 * escala;
+      linea(x, y, x + Math.sin(t * 1.2 + i) * 4, y - (6 + azarDe(i + 60) * 6) * escala, 1, c.musgo[2]);
+    }
+  }
+}
 
 // ===== COLORES DE LA PECERA (se compran en la tienda) =====
 const ARENAS = {
@@ -320,17 +478,19 @@ function simular(segundos) {
     datosJuego.manchas = Math.min(MAXIMO_MANCHAS, datosJuego.manchas + 1);
   }
 
-  // El árbol de monedas también da monedas (aunque el juego esté cerrado)
-  if (datosJuego.arbolNivel > 0) {
-    const nivel = NIVELES_ARBOL[datosJuego.arbolNivel];
-    if (datosJuego.monedasArbol >= nivel.maximo) {
-      datosJuego.segundosArbol = 0; // lleno: espera a que lo cosechen
-    } else {
-      datosJuego.segundosArbol += segundos;
-      while (datosJuego.segundosArbol >= nivel.minutos * 60 && datosJuego.monedasArbol < nivel.maximo) {
-        datosJuego.segundosArbol -= nivel.minutos * 60;
-        datosJuego.monedasArbol++;
-      }
+  // Las plantas dan monedas (aunque el juego esté cerrado)
+  for (const planta of PLANTAS) {
+    const mia = datosJuego.plantas[planta.id];
+    if (!mia) continue;
+    const nivel = planta.niveles[mia.nivel - 1];
+    if (mia.monedas >= nivel.maximo) {
+      mia.segundos = 0; // llena: espera a que la cosechen
+      continue;
+    }
+    mia.segundos += segundos;
+    while (mia.segundos >= nivel.minutos * 60 && mia.monedas < nivel.maximo) {
+      mia.segundos -= nivel.minutos * 60;
+      mia.monedas = Math.min(nivel.maximo, mia.monedas + planta.monedasPorCosecha);
     }
   }
 
@@ -475,6 +635,11 @@ function cargarPartida() {
     if (!("segundosBuenCuidado" in guardado)) {
       guardado.segundosBuenCuidado = guardado.segundosVivo || 0;
       guardado.etapaVista = null; // se calcula abajo
+    }
+    // Partidas con el árbol de monedas de antes: se vuelve Musgo de Java del nivel parecido
+    if (!guardado.plantas && guardado.arbolNivel > 0) {
+      const nivel = Math.min(NIVEL_MAXIMO_PLANTA, Math.ceil(guardado.arbolNivel * 3 / 5));
+      guardado.plantas = { musgo: { nivel, monedas: Math.min(guardado.monedasArbol || 0, PLANTAS[0].niveles[nivel - 1].maximo), segundos: 0 } };
     }
     Object.assign(datosJuego, guardado);
     if (!datosJuego.etapaVista) datosJuego.etapaVista = etapaActual();
@@ -1608,8 +1773,10 @@ const LOGROS = [
     cumple: () => datosJuego.nivelCarpas > 5 },
   { id: "reyCanal", nombre: "Rey del canal", descripcion: "Gana los 15 niveles de carpas",
     cumple: () => datosJuego.nivelCarpas > NIVEL_FINAL_CARPAS },
-  { id: "granjero", nombre: "Granjero", descripcion: "Árbol de monedas al nivel máximo",
-    cumple: () => datosJuego.arbolNivel >= NIVEL_MAXIMO_ARBOL },
+  { id: "granjero", nombre: "Jardinero acuático", descripcion: "Planta las 4 plantas",
+    cumple: () => plantasPlantadas() >= PLANTAS.length },
+  { id: "legendaria", nombre: "¡Legendaria!", descripcion: "Espada amazónica al nivel 3",
+    cumple: () => (datosJuego.plantas.espada || {}).nivel >= NIVEL_MAXIMO_PLANTA },
   { id: "comodin", nombre: "Comodín", descripcion: "Encontraste la mano secreta", secreto: true,
     cumple: () => datosJuego.bufonDesbloqueado },
   { id: "manoLegendaria", nombre: "Mano legendaria", descripcion: "Sacaste una flor imperial", secreto: true,
@@ -1688,9 +1855,9 @@ const MISIONES = [
     pista: "Botón Jugar (4). Necesita algo de comida",
     cumple: () => datosJuego.partidasJugadas >= 3,
     progreso: () => Math.min(3, datosJuego.partidasJugadas) + "/3" },
-  { nombre: "Jardinero", descripcion: "Planta el árbol de monedas", premio: 5,
-    pista: "Tienda (3), pestaña Árbol",
-    cumple: () => datosJuego.arbolNivel > 0 },
+  { nombre: "Jardinero", descripcion: "Planta tu primera planta", premio: 5,
+    pista: "Tienda (3), pestaña Plantas",
+    cumple: () => plantasPlantadas() > 0 },
   { nombre: "Un amigo", descripcion: "Adopta otro ajolote", premio: 5,
     pista: "Tienda (3), pestaña Ajolotes",
     cumple: () => datosJuego.companeros.length >= 1 },
@@ -2489,80 +2656,77 @@ escena("acuario", (opciones = {}) => {
     },
   ]);
 
-  // --- Árbol de monedas (si lo compraste) ---
-  // Mientras más nivel, más grande. Las monedas que va dando cuelgan de la copa:
-  // tócalo para cosecharlas.
-  if (datosJuego.arbolNivel > 0) crearArbolDeMonedas();
-  function crearArbolDeMonedas() {
-    const nivel = datosJuego.arbolNivel;
-    const base = k.vec2(155 * ESTIRAR_X, ARENA_Y + 6);
-    const altoTronco = 20 + nivel * 6;
-    const radioCopa = 15 + nivel * 3;
-    const anchoTronco = 6 + nivel;
-    // 20 lugares fijos en la copa para colgar monedas (en espiral)
-    const lugaresMoneda = Array.from({ length: 20 }, (_, i) => {
+  // --- Plantas de monedas (las que compraste) ---
+  // Las monedas que van dando cuelgan de la planta: tócala para cosecharlas.
+  for (const planta of PLANTAS) {
+    if (datosJuego.plantas[planta.id]) crearPlantaDeMonedas(planta);
+  }
+  function crearPlantaDeMonedas(planta) {
+    const mia = datosJuego.plantas[planta.id];
+    const escala = 0.8 + mia.nivel * 0.2;          // crece con el nivel
+    const medidas = MEDIDAS_PLANTA[planta.id];
+    const alto = medidas.alto * escala;
+    const ancho = medidas.ancho * escala;
+    const base = k.vec2(planta.x * ESTIRAR_X, ARENA_Y + 6);
+    const colorRango = k.rgb(...RANGOS[planta.rango].color);
+    // Lugares para las monedas colgando (en espiral, en la parte de arriba de la planta)
+    const lugaresMoneda = Array.from({ length: 12 }, (_, i) => {
       const angulo = i * 2.4;
-      const distancia = radioCopa * 0.8 * Math.sqrt((i + 0.5) / 20);
-      return k.vec2(Math.cos(angulo) * distancia, Math.sin(angulo) * distancia * 0.8);
+      const distancia = Math.sqrt((i + 0.5) / 12);
+      return k.vec2(Math.cos(angulo) * distancia * ancho * 0.38, -alto * 0.62 + Math.sin(angulo) * distancia * alto * 0.3);
     });
-    const colorTronco = k.rgb(120, 82, 48);
-    const colorCopa = k.rgb(56, 146, 78);
-    const colorCopa2 = k.rgb(84, 180, 98);
     const posDibujo = k.vec2(0, 0);
-    const posTextoLleno = k.vec2(0, -altoTronco - radioCopa * 2 - 8);
-    const arbol = k.add([
-      k.rect(radioCopa * 2 + 8, altoTronco + radioCopa * 2), // zona para tocarlo (invisible)
+    const posTexto = k.vec2(0, -alto - 10);
+    const objeto = k.add([
+      k.rect(ancho, alto + 6), // zona para tocarla (invisible)
       k.opacity(0),
       k.pos(base),
       k.anchor("bot"),
       k.area(),
       k.z(-1),
-      "arbol",
+      "planta",
       {
         draw() {
           const t = k.time();
-          const meneo = Math.sin(t * 1.2) * 1.5; // se mece un poquito con el agua
-          // Tronco
-          posDibujo.x = -anchoTronco / 2;
-          posDibujo.y = -altoTronco;
-          k.drawRect({ pos: posDibujo, width: anchoTronco, height: altoTronco, color: colorTronco });
-          // Copa: tres bolitas de hojas
-          const centroY = -altoTronco - radioCopa * 0.7;
-          posDibujo.x = meneo - radioCopa * 0.55;
-          posDibujo.y = centroY + 4;
-          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.7, color: colorCopa });
-          posDibujo.x = meneo + radioCopa * 0.55;
-          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.7, color: colorCopa });
-          posDibujo.x = meneo;
-          posDibujo.y = centroY - 3;
-          k.drawCircle({ pos: posDibujo, radius: radioCopa * 0.85, color: colorCopa2 });
-          // Monedas colgando (giran)
-          for (let i = 0; i < datosJuego.monedasArbol; i++) {
-            posDibujo.x = meneo + lugaresMoneda[i].x;
-            posDibujo.y = centroY + lugaresMoneda[i].y;
-            const giro = Math.max(0.25, Math.abs(Math.cos(t * 3 + i)));
-            k.drawSprite({ sprite: "moneda", pos: posDibujo, anchor: "center", scale: k.vec2(1.4 * giro, 1.4) });
+          dibujarPlanta(planta.id, escala, t);
+          // Las plantas de rango alto brillan un poquito (destellos del color de su rango)
+          if (planta.rango === "epica" || planta.rango === "legendaria") {
+            for (let i = 0; i < 3; i++) {
+              const brillo = Math.max(0, Math.sin(t * 2.2 + i * 2.1));
+              posDibujo.x = (azarDe(i + 7) - 0.5) * ancho * 0.8;
+              posDibujo.y = -alto * (0.3 + azarDe(i + 11) * 0.6);
+              k.drawRect({ pos: posDibujo, width: 2 + brillo * 2, height: 2 + brillo * 2, anchor: "center", angle: 45, color: colorRango, opacity: brillo * 0.9 });
+            }
           }
-          if (datosJuego.monedasArbol >= NIVELES_ARBOL[nivel].maximo) {
-            textoRapido("arbol-lleno", { text: "¡Lleno!", pos: posTextoLleno, size: 11, color: COLOR_DORADO, anchor: "center" });
+          // Monedas colgando (giran)
+          const visibles = Math.min(mia.monedas, lugaresMoneda.length);
+          for (let i = 0; i < visibles; i++) {
+            const giro = Math.max(0.25, Math.abs(Math.cos(t * 3 + i)));
+            k.drawSprite({ sprite: "moneda", pos: lugaresMoneda[i], anchor: "center", scale: k.vec2(1.3 * giro, 1.3) });
+          }
+          if (mia.monedas >= planta.niveles[mia.nivel - 1].maximo) {
+            textoRapido("planta-llena-" + planta.id, { text: "¡Lleno!", pos: posTexto, size: 11, color: COLOR_DORADO, anchor: "center" });
+          } else if (mia.monedas > lugaresMoneda.length) {
+            textoRapido("planta-cuantas-" + planta.id, { text: String(mia.monedas), pos: posTexto, size: 11, color: COLOR_DORADO, anchor: "center" });
           }
         },
       },
     ]);
-    arbol.onClick(() => {
-      const cuantas = datosJuego.monedasArbol;
+    objeto.onClick(() => {
+      const cuantas = mia.monedas;
       if (cuantas === 0) {
-        mostrarMensaje("Da 1 moneda cada " + NIVELES_ARBOL[nivel].minutos + " min");
+        const nivel = planta.niveles[mia.nivel - 1];
+        mostrarMensaje(planta.nombre + ": " + planta.monedasPorCosecha + " cada " + nivel.minutos + " min");
         return;
       }
       sonarClick();
-      datosJuego.monedasArbol = 0;
+      mia.monedas = 0;
       datosJuego.monedas += cuantas;
       guardarPartida();
       revisarLogros();
-      k.add(crearTextoFlotante("+" + cuantas, base.x, base.y - altoTronco - radioCopa * 2, COLOR_DORADO));
+      k.add(crearTextoFlotante("+" + cuantas, base.x, base.y - alto - 4, COLOR_DORADO));
       // Las monedas vuelan al contador, una tras otra
-      const desde = k.vec2(base.x, base.y - altoTronco - radioCopa * 0.7);
+      const desde = k.vec2(base.x, base.y - alto * 0.6);
       const hasta = k.vec2(posIconoMoneda.x + 8, posIconoMoneda.y + 8);
       for (let i = 0; i < Math.min(cuantas, 12); i++) {
         k.wait(i * 0.07, () => {
@@ -3122,7 +3286,7 @@ escena("acuario", (opciones = {}) => {
     const punto = k.mousePos();
     if (!estaEnPecera(punto)) return;
     // Si tocaste una mancha, una moneda o al ajolote, eso tiene su propia acción
-    const tocoAlgo = ["mancha", "moneda", "ajolote", "companero", "botonLogros", "botonLibro", "botonAyuda", "botonMision", "arbol", "zonaContador"]
+    const tocoAlgo = ["mancha", "moneda", "ajolote", "companero", "botonLogros", "botonLibro", "botonAyuda", "botonMision", "planta", "zonaContador"]
       // (las monedas que vuelan y las manchas que se limpian ya no tienen área: se saltan)
       .some((tag) => k.get(tag).some((cosa) => cosa.isHovering && cosa.isHovering()));
     if (tocoAlgo) return;
@@ -5609,9 +5773,9 @@ const PAGINAS_AYUDA = [
   { titulo: "Monedas", dibujo: "moneda",
     texto: () => "Cada 15 minutos cae una moneda en la pecera: tócala para guardarla.\n\n" +
       "Si lo saludas 3 veces, la siguiente llega en solo 5 minutos.\n\n" +
-      "También ganas monedas en los minijuegos, con los logros, las misiones y el árbol de monedas." },
+      "También ganas monedas en los minijuegos, con los logros, las misiones y las plantas de monedas." },
   { titulo: "La tienda (3)", dibujo: "fiesta",
-    texto: () => "Compra sombreros, decoraciones, colores de arena y de agua, y el árbol de monedas.\n\n" +
+    texto: () => "Compra sombreros, decoraciones, colores de arena y de agua, y plantas que dan monedas (mientras más rango, más dan).\n\n" +
       "En la pestaña Ajolotes puedes ADOPTAR compañeros: hasta 4 ajolotes en tu pecera.\n\n" +
       "Ojo: con más ajolotes la comida se acaba un poco más rápido." },
   { titulo: "Minijuegos (4)", dibujo: "estrella",
@@ -5774,7 +5938,7 @@ escena("tienda", (opciones = {}) => {
     { id: "sombrero", nombre: "Sombreros" },
     { id: "decoracion", nombre: "Decoración" },
     { id: "pecera", nombre: "Pecera" },
-    { id: "arbol", nombre: "Árbol" },
+    { id: "plantas", nombre: "Plantas" },
     { id: "ajolotes", nombre: "Ajolotes" },
   ];
   const POR_PAGINA = 6;
@@ -5862,57 +6026,74 @@ escena("tienda", (opciones = {}) => {
     dibujarPagina();
   }
 
-  // --- Árbol de monedas: comprarlo o mejorarlo ---
-  function mejorarArbol() {
-    const siguiente = datosJuego.arbolNivel + 1;
-    if (siguiente > NIVEL_MAXIMO_ARBOL) return;
-    const precio = NIVELES_ARBOL[siguiente].precio;
+  // --- Plantas de monedas: plantarlas o mejorarlas ---
+  function mejorarPlanta(planta) {
+    const mia = datosJuego.plantas[planta.id];
+    const siguiente = mia ? mia.nivel + 1 : 1;
+    if (siguiente > NIVEL_MAXIMO_PLANTA) {
+      mostrarMensaje(planta.nombre + " ya está al nivel máximo.");
+      return;
+    }
+    const precio = planta.niveles[siguiente - 1].precio;
     if (datosJuego.monedas < precio) {
-      mostrarMensaje("Te faltan monedas para el árbol.");
+      mostrarMensaje("Te faltan monedas: cuesta " + precio + ".");
       return;
     }
     datosJuego.monedas -= precio;
-    datosJuego.arbolNivel = siguiente;
-    mostrarMensaje(siguiente === 1 ? "¡Plantaste el árbol en tu pecera!" : "¡Tu árbol subió a nivel " + siguiente + "!");
+    if (mia) mia.nivel = siguiente;
+    else datosJuego.plantas[planta.id] = { nivel: 1, monedas: 0, segundos: 0 };
+    mostrarMensaje(siguiente === 1 ? "¡Plantaste " + planta.nombre + "! " + planta.dato : planta.nombre + " subió a nivel " + siguiente + "!");
     lanzarConfeti();
     revisarLogros();
     guardarPartida();
     dibujarPagina();
   }
 
-  // Dibuja un arbolito (para la pestaña del árbol): más grande con más nivel
-  function crearDibujoArbol(x, y, nivel) {
-    const colorTronco = k.rgb(120, 82, 48);
-    const colorCopa = k.rgb(56, 146, 78);
-    const colorCopa2 = k.rgb(84, 180, 98);
-    const pos = k.vec2(0, 0);
-    return k.add([
-      k.pos(x, y),
-      {
-        draw() {
-          const n = Math.max(1, nivel);
-          const alto = 18 + n * 6;
-          const radio = 13 + n * 3;
-          const meneo = Math.sin(k.time() * 1.2) * 1.5;
-          pos.x = -(5 + n) / 2;
-          pos.y = -alto;
-          k.drawRect({ pos, width: 5 + n, height: alto, color: colorTronco, opacity: nivel === 0 ? 0.4 : 1 });
-          pos.x = meneo - radio * 0.55;
-          pos.y = -alto - radio * 0.7 + 4;
-          k.drawCircle({ pos, radius: radio * 0.7, color: colorCopa, opacity: nivel === 0 ? 0.4 : 1 });
-          pos.x = meneo + radio * 0.55;
-          k.drawCircle({ pos, radius: radio * 0.7, color: colorCopa, opacity: nivel === 0 ? 0.4 : 1 });
-          pos.x = meneo;
-          pos.y = -alto - radio * 0.7 - 3;
-          k.drawCircle({ pos, radius: radio * 0.85, color: colorCopa2, opacity: nivel === 0 ? 0.4 : 1 });
-          for (let i = 0; i < n + 1; i++) {
-            pos.x = meneo + Math.cos(i * 2.4) * radio * 0.5;
-            pos.y = -alto - radio * 0.7 + Math.sin(i * 2.4) * radio * 0.4;
-            k.drawSprite({ sprite: "moneda", pos, anchor: "center", scale: k.vec2(1.3 * Math.max(0.25, Math.abs(Math.cos(k.time() * 3 + i))), 1.3), opacity: nivel === 0 ? 0.4 : 1 });
-          }
-        },
-      },
-    ]);
+  // Pestaña "Plantas": 4 tarjetas, una por planta (de la más común a la legendaria)
+  function dibujarPlantas() {
+    PLANTAS.forEach((planta, i) => {
+      const mia = datosJuego.plantas[planta.id];
+      const nivel = mia ? mia.nivel : 0;
+      const colorRango = k.rgb(...RANGOS[planta.rango].color);
+      const tarjeta = k.add([
+        k.rect(222, 100, { radius: 10 }),
+        k.pos(124 + (i % 2) * 232, 142 + Math.floor(i / 2) * 106),
+        k.anchor("center"),
+        k.color(mia ? colorPuesto : colorTarjeta),
+        k.outline(3, colorRango),
+        k.area(),
+        k.scale(0),
+        k.timer(),
+      ]);
+      tarjeta.wait(i * 0.05, () => {
+        tarjeta.tween(0, 1, 0.25, (v) => { tarjeta.scale = k.vec2(v); }, k.easings.easeOutBack);
+      });
+      // La planta dibujada (así ves cómo se verá en tu pecera)
+      tarjeta.add([
+        k.pos(-76, 42),
+        { draw() { dibujarPlanta(planta.id, planta.id === "musgo" || planta.id === "anubias" ? 0.85 : 0.7, k.time()); } },
+      ]);
+      tarjeta.add([k.text(String(i + 1), { size: 10 }), k.pos(-102, -40), k.anchor("center"), k.color(130, 160, 200)]);
+      tarjeta.add([k.text(planta.nombre, { size: 12 }), k.pos(-36, -36), k.anchor("left")]);
+      // Etiqueta del rango
+      const etiqueta = tarjeta.add([k.rect(70, 14, { radius: 7 }), k.pos(-36, -18), k.anchor("left"), k.color(colorRango)]);
+      etiqueta.add([k.text(RANGOS[planta.rango].nombre, { size: 9 }), k.pos(35, 0), k.anchor("center"), k.color(COLOR_TEXTO_OSCURO)]);
+      tarjeta.add([k.text(nivel ? "Nivel " + nivel + "/" + NIVEL_MAXIMO_PLANTA : "No plantada", { size: 9 }), k.pos(40, -18), k.anchor("left"), k.color(160, 180, 210)]);
+      // Cuánto da (al nivel que tiene, o al 1 si todavía no la tienes)
+      const datosNivel = planta.niveles[Math.max(1, nivel) - 1];
+      tarjeta.add([k.text("Da " + planta.monedasPorCosecha + " cada " + datosNivel.minutos + " min\n(guarda hasta " + datosNivel.maximo + ")", { size: 10, lineSpacing: 2 }), k.pos(-36, 2), k.anchor("left")]);
+      // Precio para plantarla o mejorarla
+      const textoPrecio = nivel >= NIVEL_MAXIMO_PLANTA ? "¡Nivel máximo!"
+        : (nivel === 0 ? "Plantar: " : "Mejorar: ") + planta.niveles[nivel].precio;
+      tarjeta.add([k.text(textoPrecio, { size: 11 }), k.pos(-36, 34), k.anchor("left"), k.color(COLOR_DORADO)]);
+      tarjeta.onClick(() => {
+        sonarClick();
+        apachurrar(tarjeta, 0.9);
+        mejorarPlanta(planta);
+      });
+      objetosPagina.push(tarjeta);
+    });
+    objetosPagina.push(k.add([k.text("Más rango = más monedas en cada cosecha. Se cosechan en la pecera.", { size: 10 }), k.pos(240, 309), k.anchor("center"), k.color(160, 180, 210)]));
   }
 
   // --- Dibuja la pestaña/página actual ---
@@ -5926,34 +6107,9 @@ escena("tienda", (opciones = {}) => {
       boton.texto.color = activa ? COLOR_TEXTO_OSCURO : COLOR_TEXTO;
     });
 
-    // Pestaña del árbol: una sola tarjeta grande
-    if (PESTANAS[pestana].id === "arbol") {
-      const nivel = datosJuego.arbolNivel;
-      const panel = k.add([k.rect(330, 196), k.pos(240, 196), k.anchor("center"), k.color(colorTarjeta), k.outline(3, k.rgb(120, 160, 210))]);
-      objetosPagina.push(panel);
-      objetosPagina.push(crearDibujoArbol(150, 250, nivel));
-      const titulo = nivel === 0 ? "Árbol de monedas" : "Árbol de monedas · Nivel " + nivel + " de " + NIVEL_MAXIMO_ARBOL;
-      panel.add([k.text(titulo, { size: 14 }), k.pos(0, -82), k.anchor("center"), k.color(COLOR_DORADO)]);
-      let detalle;
-      if (nivel === 0) {
-        detalle = "Se planta en tu pecera y da monedas\naunque el juego esté cerrado.\nTócalo para cosechar.";
-      } else {
-        const ahora = NIVELES_ARBOL[nivel];
-        detalle = "Ahora: 1 moneda cada " + ahora.minutos + " min\n(guarda hasta " + ahora.maximo + ")";
-        if (nivel < NIVEL_MAXIMO_ARBOL) {
-          const sig = NIVELES_ARBOL[nivel + 1];
-          detalle += "\n\nNivel " + (nivel + 1) + ": cada " + sig.minutos + " min\n(guarda hasta " + sig.maximo + ")";
-        }
-      }
-      panel.add([k.text(detalle, { size: 11, width: 190, align: "left" }), k.pos(-30, -60), k.anchor("topleft")]);
-      if (nivel < NIVEL_MAXIMO_ARBOL) {
-        const precio = NIVELES_ARBOL[nivel + 1].precio;
-        const textoBoton = (nivel === 0 ? "Comprar (1)  " : "Mejorar (1)  ") + precio;
-        objetosPagina.push(crearBoton(textoBoton, 280, 270, 170, mejorarArbol));
-        objetosPagina.push(k.add([k.sprite("moneda"), k.pos(352, 270), k.anchor("center"), k.scale(1.6)]));
-      } else {
-        panel.add([k.text("¡Nivel máximo!", { size: 15 }), k.pos(40, 74), k.anchor("center"), k.color(COLOR_DORADO)]);
-      }
+    // Pestaña de plantas: 4 tarjetas
+    if (PESTANAS[pestana].id === "plantas") {
+      dibujarPlantas();
       return;
     }
 
@@ -6114,8 +6270,11 @@ escena("tienda", (opciones = {}) => {
   // 1 a 6: artículo · ← →: página · ↑ ↓: pestaña · 0: volver
   for (let i = 1; i <= 6; i++) {
     k.onKeyPress(String(i), () => {
-      if (PESTANAS[pestana].id === "arbol") {
-        if (i === 1) mejorarArbol();
+      if (PESTANAS[pestana].id === "plantas") {
+        if (i <= PLANTAS.length) {
+          sonarClick();
+          mejorarPlanta(PLANTAS[i - 1]);
+        }
         return;
       }
       if (PESTANAS[pestana].id === "ajolotes") {
