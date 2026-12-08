@@ -6,6 +6,18 @@ Tamagotchi de ajolote hecho con [KAPLAY](https://kaplayjs.com) v4000.
 
 Abre `index.html` en el navegador (o sírvelo con `npx serve .`).
 
+## Sin internet (un solo archivo)
+
+`Axobiot-sin-internet.html` trae TODO adentro: el motor KAPLAY, el juego, los sonidos y la música.
+Descárgalo y ábrelo con doble click (o desde el administrador de archivos del celular):
+funciona sin internet y sin ningún otro archivo. La partida se guarda en ese navegador.
+
+Si cambias `main.js`, vuelve a crearlo con:
+
+```
+python3 crear-html-offline.py
+```
+
 ## En el celular
 
 El juego funciona con el dedo, se juega en horizontal y se puede instalar como app.
