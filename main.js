@@ -188,7 +188,7 @@ const datosJuego = {
   mejorLimpia: 0,             // récord de basura sacada en "Limpia el canal"
   mejorMemorama: 0,           // récord de "Memorama" (menos movimientos = mejor; 0 = sin récord)
   minijuegoPerfecto: false,   // ¿terminó el minijuego sin tocar basura?
-  nivelBasura: 1,             // el siguiente nivel de "Atrapa la basura" (1 a 20)
+  nivelBasura: 1,             // el siguiente nivel de "Eliminar basura" (1 a 20)
   nivelCarpas: 1,             // siguiente nivel de "Escapa de las carpas" (16 = ganaste todos)
   // --- Tu ajolote ---
   nombre: null,               // null = todavía no tiene nombre (se elige al empezar)
@@ -1767,7 +1767,7 @@ const LOGROS = [
     cumple: () => etapaActual() !== "larva" },
   { id: "adulto", nombre: "¡Ya es adulto!", descripcion: "Que llegue a adulto",
     cumple: () => etapaActual() === "adulto" },
-  { id: "lagoLimpio", nombre: "Lago limpio", descripcion: "Pasa el nivel 5 de Atrapa la basura",
+  { id: "lagoLimpio", nombre: "Lago limpio", descripcion: "Pasa el nivel 5 de Eliminar basura",
     cumple: () => datosJuego.nivelBasura > 5 },
   { id: "nadador", nombre: "Más rápido que una carpa", descripcion: "Pasa el nivel 5 de las carpas",
     cumple: () => datosJuego.nivelCarpas > 5 },
@@ -4476,7 +4476,7 @@ escena("memorama", () => {
   k.onKeyPress("escape", () => irA("minijuegos"));
 });
 
-// ===== 8d2. MINIJUEGO: ATRAPA LA BASURA =====
+// ===== 8d2. MINIJUEGO: ELIMINAR BASURA =====
 // La basura cae al lago. Atrápala con la canasta antes de que llegue al fondo.
 // Hay 20 niveles: en cada uno cae MÁS basura y MÁS rápido.
 //   · Flechas ← → (o A y D), o toca la pantalla para mover la canasta.
@@ -5456,7 +5456,7 @@ const MINIJUEGOS = [
     record: () => datosJuego.mejorMemorama ? datosJuego.mejorMemorama + " movimientos" : "Sin récord",
   },
   {
-    escena: "atrapaBasura", nombre: "Atrapa la basura", icono: "canasta", color: k.rgb(255, 120, 120),
+    escena: "atrapaBasura", nombre: "Eliminar basura", icono: "canasta", color: k.rgb(255, 120, 120),
     descripcion: "Atrápala con la canasta: ¡20 niveles!",
     record: () => datosJuego.nivelBasura > NIVEL_FINAL_BASURA ? "¡Los 20!" : "Nivel " + datosJuego.nivelBasura + "/20",
   },
@@ -5780,7 +5780,7 @@ const PAGINAS_AYUDA = [
       "Ojo: con más ajolotes la comida se acaba un poco más rápido." },
   { titulo: "Minijuegos (4)", dibujo: "estrella",
     texto: () => "Hay 5 minijuegos. Jugar lo pone contento y te da monedas, pero le da hambre: necesita algo de comida para poder jugar.\n\n" +
-      "En Atrapa la basura y Escapa de las carpas cada nivel es más difícil. ¿Llegarás al último?" },
+      "En Eliminar basura y Escapa de las carpas cada nivel es más difícil. ¿Llegarás al último?" },
   { titulo: "Tu objetivo", dibujo: "trofeo",
     texto: () => "Crea un SANTUARIO: que 4 ajolotes adultos vivan felices en tu pecera.\n\n" +
       "Para llegar hay 7 misiones, una tras otra, y cada una da monedas. La de ahora sale en la pecera: tócala (o tecla 8) para verlas todas.\n\n" +

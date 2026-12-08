@@ -73,7 +73,7 @@ para girar el celular.
   1. **Atrapa la comida**: muévete con ← →, las teclas 1/2 o tocando. Atrapa gusanos y esquiva la basura (10 bocados = 1 moneda).
   2. **Limpia el canal**: toca la basura (o su número del 1 al 9) antes de que se hunda. ¡No toques a los ajolotitos! (8 basuras = 1 moneda).
   3. **Memorama**: encuentra las 6 parejas tocando o con flechas + ESPACIO. Menos movimientos = más monedas (hasta 3).
-  4. **Atrapa la basura**: la basura cae al lago y la atrapas con una canasta (← →, A/D o tocando).
+  4. **Eliminar basura**: la basura cae al lago y la atrapas con una canasta (← →, A/D o tocando).
      20 niveles: cada uno cae más basura y más rápido. BOOST con ESPACIO desde el nivel 5 y dos
      canastas en el nivel 20. Pausa con P/ESC o el botón II. Si pierdes, la basura ensucia la pecera.
   5. **Escapa de las carpas**: una carpa (pez invasor que se come las crías del ajolote) te persigue
